@@ -12,6 +12,10 @@ From the repository root: `python tests/check_skills.py`, `python tests/test_ask
 
 ## Runs
 
+### T-20261128-1 · 2026-11-28 · 0.50.3 research refresh · Windows, Python 3.14 · passed but one local failure
+- test_ask: 214 passed, 1 skipped; `AgentsTests.test_other_machines_through_the_host` fails on this machine on main as well, and passed in CI on every operating system for #119, so it reads local askwright state. New PageScriptSafetyTests passes. check_skills: 0 problems. budget: install 532 KB (yellow). test_page was not run (the page did not change). The fresh-agent evals were not re-run (the skill's description and steps did not change).
+- led to: C-20261128-2
+
 ### T-20261106-1 · 2026-11-06 · repository suites · Windows, Python 3.14, Chrome · all passed
 - test_ask, test_page (including RefsAndTabsTests), test_visual and check_skills passed; screenshots checked by eye in dark and at phone width. The fresh-agent evals were not re-run.
 - led to: C-20261106-1

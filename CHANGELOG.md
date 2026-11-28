@@ -6,6 +6,18 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.50.3
+
+### C-20261128-2 · 2026-11-28 · Test that no page script parses text as HTML
+- because: R-20261128-5
+- files: tests/test_ask.py (PageScriptSafetyTests)
+mcp-feedback-enhanced 2.8.2 fixed stored XSS from history rendered as HTML. askwright's page scripts already build every element from text; a static test now fails if any script uses innerHTML, outerHTML, insertAdjacentHTML, document.write, DOMParser or createContextualFragment. Cross-origin writes were already refused and tested.
+
+### C-20261128-1 · 2026-11-28 · Research refresh: name Plannotator's Inbox as the nearest other tool
+- because: R-20261128-1 (also R-20261128-2 to R-20261128-8, RESEARCH.md only)
+- files: README.md (Works with), RESEARCH.md (Current understanding, Open questions, Search plan, Findings log)
+The scheduled refresh found Plannotator's Inbox, a local page for asynchronous agent questions, so the README names it and says what askwright adds. RESEARCH.md also records Claude Code's MCP elicitation and "answer later", Cursor's MCP Apps support, axe-core 4.14's new default rule (upgrade left open), Essex's simulated cognitive testing and Firefox's synthetic-paste bug.
+
 ## 0.50.2
 
 ### C-20261128-1 · 2026-11-28 · A set posted again no longer keeps its pull request a draft

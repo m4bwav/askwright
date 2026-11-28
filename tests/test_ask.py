@@ -3177,5 +3177,19 @@ class NoConsoleFlashTest(unittest.TestCase):
         self.assertEqual(missing, [], "subprocess calls that would flash a console window on Windows")
 
 
+class PageScriptSafetyTests(unittest.TestCase):
+    def test_page_scripts_never_parse_text_as_html(self):
+        """R-20261128-5: answers, notes and titles reach the page as text. mcp-feedback-enhanced 2.8.2 fixed stored
+        XSS from history rendered as HTML; no askwright page script turns a string into markup."""
+        sinks = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser",
+                 "createContextualFragment")
+        scripts = sorted((SCRIPTS / "page").glob("*.js"))
+        self.assertTrue(scripts)
+        for js in scripts:
+            src = js.read_text(encoding="utf-8")
+            for sink in sinks:
+                self.assertNotIn(sink, src, f"{js.name} uses {sink}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

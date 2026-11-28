@@ -12,10 +12,10 @@
   "protocol": "plugin",
   "source": null,
   "topic": "Agents asking people to decide: question sets served as one-question-per-screen local pages with media, guesses, notes and pasted images, answers read back from disk; question wording, form practice, local media serving and browser testing",
-  "tier": "moderate",
-  "interval_days": 30,
-  "last_checked": "2026-10-24",
-  "next_due": "2026-11-23",
+  "tier": "fast",
+  "interval_days": 7.5,
+  "last_checked": "2026-11-28",
+  "next_due": "2026-12-05",
   "verify_at_use": false,
   "volatile_claims": [],
   "contradiction": null,
@@ -32,12 +32,18 @@
       "m": null,
       "interval_after": 30,
       "note": "created"
+    },
+    {
+      "date": "2026-11-28",
+      "m": 0.6,
+      "interval_after": 7.5,
+      "note": "Plannotator Inbox is the nearest alternative (README points to it); Claude Code MCP elicitation, Cursor MCP Apps, axe 4.14, XSS guard test"
     }
   ],
   "counts": {
     "learnings": 3,
     "changes": 2,
-    "research": 0,
+    "research": 1,
     "tests": 4
   },
   "consolidate_every": 25,

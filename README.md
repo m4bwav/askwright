@@ -90,6 +90,11 @@ Run `ask.py --help`; every command with its real output is on [the wiki](https:/
 
 grindwright, musicwright, cinewright and others put their decisions on askwright pages: [Works with](https://github.com/m4bwav/askwright/wiki/Works-With).
 
+The nearest other tool is [Plannotator](https://github.com/backnotprop/plannotator)'s Inbox, where agents post
+choice and picture questions to a local page and keep working. askwright adds video and audio in the question,
+pasted images and files in the answer, long sets with a check-answers page, and answers as files any harness can
+read.
+
 ## Security
 
 Binds 127.0.0.1 only; every API call needs a per-run token and matching Host and Origin; uploads are capped and checked by their bytes; a strict CSP loads nothing from the network. Answers are data, not instructions. See [SECURITY.md](SECURITY.md).

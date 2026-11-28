@@ -3016,6 +3016,9 @@ class GitHubDraftHoldTests(FakeGhCase):
         d = self.s.tmp / "second"
         shutil.copytree(self.s.dir, d)
         (d / "github.json").unlink(missing_ok=True)
+        data = json.loads((d / "questions.json").read_text(encoding="utf-8"))
+        data["id"] = "second"  # a different set, not a repost of the first
+        (d / "questions.json").write_text(json.dumps(data), encoding="utf-8")
         return d
 
     def test_post_drafts_the_pull_request_and_applied_marks_it_ready(self):
@@ -3110,6 +3113,32 @@ class GitHubDraftHoldTests(FakeGhCase):
         self.assertEqual(run_cli("gh-reply", second)[0], 0)
         self.assertTrue(self.is_draft())  # the second set answered, not applied
         self.assertEqual(self.applied(second)["draft"], {"ready": True})
+        self.assertFalse(self.is_draft())
+
+    def test_a_reposted_set_is_held_by_its_newest_post_only(self):
+        # 0.50.2: posting a set again (after adding questions) left the first post's hold with nothing to apply it,
+        # because gh-applied cites the post github.json records, the newest one. The pull request stayed a draft.
+        run_cli("gh-post", self.s.dir, "--repo", "o/r", "--issue", 5)
+        self.s.data["questions"].append(dict(self.s.q("music"), id="music2"))
+        self.s.write(self.s.data)
+        code, out = run_cli("gh-post", self.s.dir, "--repo", "o/r", "--issue", 5)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["draft"], {"held": True, "draft": True, "converted": False})
+        self.answer()
+        st, d = self.api("/api/answer", {"qid": "music2", "choice": "tone", "q_rev": 1})
+        self.assertEqual(st, 200, d)
+        out = self.applied(self.s.dir)
+        self.assertEqual(out["draft"], {"ready": True})
+        self.assertFalse(self.is_draft())
+
+    def test_a_repost_after_applying_holds_until_applied_again(self):
+        run_cli("gh-post", self.s.dir, "--repo", "o/r", "--issue", 5)
+        self.answer()
+        self.assertEqual(self.applied(self.s.dir)["draft"], {"ready": True})
+        code, out = run_cli("gh-post", self.s.dir, "--repo", "o/r", "--issue", 5)
+        self.assertEqual(out["draft"], {"held": True, "draft": True, "converted": True})
+        self.assertTrue(self.is_draft())  # the applied first post does not release the new one
+        self.assertEqual(self.applied(self.s.dir)["draft"], {"ready": True})
         self.assertFalse(self.is_draft())
 
     def test_a_refused_draft_change_never_fails_the_post_or_reply(self):

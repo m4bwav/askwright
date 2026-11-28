@@ -9,6 +9,8 @@ logged-in `gh` CLI.
    65,536-character limit fails.
    On an open pull request it also makes it a draft until the answers are applied (step 4; the comment says
    so; the result's `draft` reports it, or an `error`, and the comment is posted either way). `--no-draft` opts out.
+   Posting the same set again (say, after adding questions) moves its hold to the new comment; the older one no
+   longer counts.
 2. Whoever answers runs `ask.py gh-pull <comment URL | O/R#N>` (`--out DIR`, default `ask/gh-<repo>-<n>`), then
    `serve` as usual. Web images are downloaded into the set.
 3. The finish screen's "Post answers to GitHub" button, or `ask.py gh-reply <set>`, posts the answers as a comment

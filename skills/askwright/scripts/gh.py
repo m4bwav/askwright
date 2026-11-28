@@ -114,10 +114,18 @@ def set_draft(pr, draft):
 
 
 def holds(repo, number):
-    """Draft holds on the thread, oldest first, each marked applied when an applied comment cites it."""
+    """Draft holds on the thread, oldest first, each marked applied when an applied comment cites it. A set posted
+    again (more questions added, say) is held by its newest post only: its earlier holds are marked superseded,
+    since gh-applied cites the post github.json now records."""
     cs = comments(repo, number)
     done = {(unblock(APL, c.get("body")) or {}).get("source") for c in cs}
-    return [dict(h, applied=c.get("html_url") in done) for c in cs for h in [unblock(HOLD, c.get("body"))] if h]
+    found = [dict(h, applied=c.get("html_url") in done) for c in cs for h in [unblock(HOLD, c.get("body"))]
+             if isinstance(h, dict)]
+    key = [h.get("set") if isinstance(h.get("set"), str) and h.get("set") else None for h in found]
+    newest = {k: i for i, k in enumerate(key) if k}
+    for i, h in enumerate(found):
+        h["superseded"] = bool(key[i]) and newest[key[i]] != i
+    return found
 
 
 def begin_hold(repo, number):
@@ -143,7 +151,8 @@ def release_holds(repo, number):
     if not found:
         return None
     pr = open_pull(repo, number)
-    why = ("other questions on this pull request are not applied yet" if not all(h["applied"] for h in found) else
+    why = ("other questions on this pull request are not applied yet"
+           if not all(h["applied"] or h["superseded"] for h in found) else
            "the pull request was a draft before askwright held it" if not found[-1].get("restore") else
            "the pull request is not an open draft" if not (pr and pr.get("draft")) else None)
     if why:

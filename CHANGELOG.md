@@ -6,6 +6,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.50.2
+
+### C-20261128-1 · 2026-11-28 · A set posted again no longer keeps its pull request a draft
+- because: user request (a pull request stayed a draft after every answer was applied: the set had been posted twice, and gh-applied cited only the newer post, so the first post's hold was never released)
+- files: skills/askwright/scripts/gh.py (holds, release_holds), skills/askwright/references/github.md (step 1), tests/test_ask.py (GitHubDraftHoldTests)
+A set's newest hold on a thread is the only one that counts; its earlier holds are marked superseded. Different sets still each need applying, and a set posted again after it was applied holds the pull request until it is applied again. A pull request already stuck this way is released by the next gh-applied.
+
 ## 0.50.1
 
 ### C-20261127-1 · 2026-11-27 · Read the per-event ai-docs/log/ folder

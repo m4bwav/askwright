@@ -10,9 +10,10 @@ Sources (each optional; one that cannot be read is named in "problems", never si
   - Claude Code transcripts      <claude home>/projects/<cwd>/<id>.jsonl and <id>/subagents/agent-*.meta.json
   - git worktrees of each folder (a session in a worktree belongs to the project)
   - grindwright claims           <folder>/ai-docs/grind/ledger.jsonl items in state running, sessions/*.json
-  - other machines               when the grind profile has "work.remote", the repository host's grind-claim/* refs
-                                 (grindwright's shared claims) and grind-presence/* refs, where each machine publishes
-                                 its own rows (publish())
+  - other machines               when the grind profile has "work.remote", the repository host's
+                                 refs/grindwright/claims/* (grindwright's shared claims) and refs/grindwright/presence/*,
+                                 where each machine publishes its own rows (publish()); refs outside refs/heads are not
+                                 branches. The legacy branches grind-claim/* and grind-presence/* are still read.
 
 Standard library only. Other plugins import collect(); `python agents.py --dir PATH` prints one JSON object.
 """
@@ -515,8 +516,11 @@ def time_totals(rows, now):
 
 # ---- other machines: shared through the repository host (grindwright's "work.remote" channel)
 
-CLAIM_PREFIX, PRESENCE_PREFIX = "grind-claim/", "grind-presence/"
+CLAIM_REFS = ("grindwright/claims/", "heads/grind-claim/")  # under refs/: the namespace first, then legacy branches
+PRESENCE_REFS = ("grindwright/presence/", "heads/grind-presence/")
+PRESENCE_PREFIX, LEGACY_PRESENCE_PREFIX = PRESENCE_REFS
 PRESENCE_HEAD = "grindwright presence"
+PRESENCE_MAX_MINUTES = 60  # presence is replaced every few minutes; older than this, the machine is gone
 REMOTE_CACHE_SECONDS = 60
 PUBLISH_KEYS = ("session", "status", "machine", "branch", "title", "name", "kind", "started", "last_activity",
                 "minutes_quiet", "worktree", "cwd", "evidence", "from_parent_folder", "process_alive")
@@ -558,24 +562,45 @@ def _missing(e):
     return "404" in str(e) or "Not Found" in str(e)
 
 
+def matching_refs(repo, prefix):
+    try:
+        refs = gh_api(f"repos/{repo}/git/matching-refs/{prefix}")
+    except RuntimeError as e:
+        if not _missing(e):
+            raise
+        return []
+    return refs if isinstance(refs, list) else []
+
+
+def drop_ref(repo, name):
+    """Delete refs/<name> on the host; False when it was not there (GitHub answers 404 or 422 for that)."""
+    try:
+        gh_api(f"repos/{repo}/git/refs/{name}", "-X", "DELETE")
+    except RuntimeError as e:
+        if not (_missing(e) or "Reference does not exist" in str(e)):
+            raise
+        return False
+    return True
+
+
 def remote_refs(repo):
-    """{"claims": [...], "presence": [...]} from the host, cached for a minute so page refreshes stay cheap."""
+    """{"claims": [...], "presence": [...]} from the host, cached for a minute so page refreshes stay cheap.
+    A key under both the namespace and a legacy branch is read from the namespace."""
     cache = Path(os.environ.get("ASKWRIGHT_HOME") or Path.home() / ".askwright").expanduser() / "remote-agents" / (re.sub(r"[^A-Za-z0-9]+", "-", repo) + ".json")
     old = read_json(cache)
     if isinstance(old, dict) and time.time() - old.get("at", 0) < REMOTE_CACHE_SECONDS:
         return old
     out = {"at": time.time()}
-    for kind, prefix in (("claims", CLAIM_PREFIX), ("presence", PRESENCE_PREFIX)):
-        try:
-            refs = gh_api(f"repos/{repo}/git/matching-refs/heads/{prefix}")
-        except RuntimeError as e:
-            if not _missing(e):
-                raise
-            refs = []
-        out[kind] = []
-        for ref in refs if isinstance(refs, list) else []:
-            commit = gh_api(f"repos/{repo}/git/commits/{ref['object']['sha']}")
-            out[kind].append(dict(last_json(commit.get("message")), key=ref["ref"].split(prefix, 1)[-1]))
+    for kind, prefixes in (("claims", CLAIM_REFS), ("presence", PRESENCE_REFS)):
+        found = {}
+        for prefix in prefixes:
+            for ref in matching_refs(repo, prefix):
+                key = ref["ref"].split(prefix, 1)[-1]
+                if key in found:
+                    continue
+                commit = gh_api(f"repos/{repo}/git/commits/{ref['object']['sha']}")
+                found[key] = dict(last_json(commit.get("message")), key=key)
+        out[kind] = list(found.values())
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(out), encoding="utf-8")
@@ -594,16 +619,15 @@ def remote_rows(repo, now, me=None):
             continue
         at = parse_iso(p.get("at"))
         age = round((now - at) / 60) if at else None
+        if age is None or age > PRESENCE_MAX_MINUTES:
+            continue  # a machine that stopped publishing long ago (or never said when) is not shown forever
         for src in p.get("rows", []):
             r = {k: src[k] for k in PUBLISH_KEYS if k in src}
             r.update(machine=machine, remote=True, subagents=src.get("subagents") or [], claims=src.get("claims") or [])
-            if age is None or age > RECENT_MINUTES:
-                r["status"] = "possibly stale"
-                r["stale_reason"] = f"{machine} last published {age if age is not None else '?'} min ago"
-            elif age > 2 * LIVE_MINUTES and r.get("status") == "live":
+            if age > 2 * LIVE_MINUTES and r.get("status") == "live":
                 r["status"] = "recent"  # the other machine stopped publishing: it may be off or asleep
-            r["minutes_quiet"] = (r.get("minutes_quiet") or 0) + (age or 0)
-            r["evidence"] = [f"published by {machine} {age if age is not None else '?'} min ago through {repo}"] + [
+            r["minutes_quiet"] = (r.get("minutes_quiet") or 0) + age
+            r["evidence"] = [f"published by {machine} {age} min ago through {repo}"] + [
                 f"{machine}: {e}" for e in (src.get("evidence") or [])[:3]]
             rows.append(r)
     for c in data.get("claims", []):
@@ -631,14 +655,17 @@ def remote_rows(repo, now, me=None):
 
 
 def publish(dirs, home=None, now=None, me=None):
-    """Write this machine's rows for the project to grind-presence/<machine> on each remote repository.
-    Only PUBLISH_KEYS travel, with claim ids and titles and subagent descriptions: never message text."""
+    """Write this machine's rows for the project to refs/grindwright/presence/<machine> on each remote repository,
+    or delete that ref when no session here is live, so nothing lingers once work stops. The legacy branch
+    grind-presence/<machine> is deleted either way. Only PUBLISH_KEYS travel, with claim ids and titles and
+    subagent descriptions: never message text."""
     now = now or time.time()
     me = (me or this_host()).lower()
     repos = remote_repos(dirs)
     if not repos:
         return {"ok": True, "published": [], "note": "no grind profile with work.remote"}
     data = collect(dirs, home, now, remote=False)
+    live = any(r.get("status") == "live" for r in data["rows"])
     rows = []
     for r in data["rows"]:
         row = {k: r[k] for k in PUBLISH_KEYS if k in r}
@@ -651,11 +678,16 @@ def publish(dirs, home=None, now=None, me=None):
     nl = chr(10)
     msg = (f"{PRESENCE_HEAD} {slug}{nl}{nl}Which agent sessions run on {slug} now; replaced every few minutes. "
            f"Do not merge.{nl}{nl}{json.dumps(body, sort_keys=True)}{nl}")
-    done, problems = [], []
+    done, cleared, problems = [], [], []
     for repo in repos:
         try:
+            drop_ref(repo, f"{LEGACY_PRESENCE_PREFIX}{slug}")
+            if not live:
+                drop_ref(repo, f"{PRESENCE_PREFIX}{slug}")
+                cleared.append(repo)
+                continue
             try:
-                ref = gh_api(f"repos/{repo}/git/ref/heads/{PRESENCE_PREFIX}{slug}")
+                ref = gh_api(f"repos/{repo}/git/ref/{PRESENCE_PREFIX}{slug}")
                 commit = gh_api(f"repos/{repo}/git/commits/{ref['object']['sha']}")
                 parent, tree, exists = (commit.get("parents") or [{"sha": ref["object"]["sha"]}])[0]["sha"], commit["tree"]["sha"], True
             except RuntimeError as e:
@@ -667,13 +699,14 @@ def publish(dirs, home=None, now=None, me=None):
             sha = gh_api(f"repos/{repo}/git/commits", "-X", "POST",
                          body={"message": msg, "tree": tree, "parents": [parent]})["sha"]
             if exists:  # its own ref, replaced each time on the same parent: no history grows
-                gh_api(f"repos/{repo}/git/refs/heads/{PRESENCE_PREFIX}{slug}", "-X", "PATCH", body={"sha": sha, "force": True})
+                gh_api(f"repos/{repo}/git/refs/{PRESENCE_PREFIX}{slug}", "-X", "PATCH", body={"sha": sha, "force": True})
             else:
-                gh_api(f"repos/{repo}/git/refs", "-X", "POST", body={"ref": f"refs/heads/{PRESENCE_PREFIX}{slug}", "sha": sha})
+                gh_api(f"repos/{repo}/git/refs", "-X", "POST", body={"ref": f"refs/{PRESENCE_PREFIX}{slug}", "sha": sha})
             done.append(repo)
         except Exception as e:
             problems.append(f"{repo}: {str(e)[:200]}")
-    return {"ok": not problems, "published": done, "rows": len(rows), "problems": problems, "machine": me}
+    return {"ok": not problems, "published": done, "cleared": cleared, "rows": len(rows) if live else 0,
+            "problems": problems, "machine": me}
 
 
 def c_age(claim, now):
@@ -687,7 +720,8 @@ def main(argv=None):
     ap.add_argument("--home", help="Claude Code config folder (default ~/.claude or CLAUDE_CONFIG_DIR)")
     ap.add_argument("--window-hours", type=float, default=WINDOW_HOURS)
     ap.add_argument("--publish", action="store_true",
-                    help="write this machine's rows to the project's grind-presence ref (needs work.remote and gh)")
+                    help="write this machine's rows to the project's grindwright presence ref, or delete it when "
+                         "nothing here is live (needs work.remote and gh)")
     ap.add_argument("--local", action="store_true", help="this machine only; do not read other machines")
     a = ap.parse_args(argv)
     if a.publish:

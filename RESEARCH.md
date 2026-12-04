@@ -64,6 +64,13 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20261204-2 · 2026-12-04 · Stale approvals: does an answer still match what it approved
+- Summary: the awesome-copilot verify-agent-action skill reviews an approval packet before a consequential action, failing it when any field of the action changed after approval (an action digest bound into the approval, plus nonce, expiry and use count). askwright already records `q_rev` on each answer and reports `stale` when it differs from the question's `rev`, but `rev` only moves when the author bumps it by hand, and nothing hashes the question text or the files it shows. Measured on the local sets (151 with questions.json and answers.json): 0 sets ever bumped a `rev`, so `stale` never fired, while 57 sets had questions.json written more than a minute after their last answer write. Whether those edits were material, and whether an agent then acted on the old answer, cannot be seen from disk. Not built; follow-up if wanted: store a digest of each question's text, options and shown media in the answer at submit, report `stale` when the digest differs on `status`/`answers`, then re-count stale answers.
+- Track: practice
+- Sources: [verify-agent-action](https://github.com/github/awesome-copilot/tree/main/skills/verify-agent-action) (MIT)
+- Magnitude: minor
+- Applied: none
+
 ### R-20261204-1 · 2026-12-04 · Critic lens for decision pages (devil's advocate agents)
 - Summary: two awesome-copilot agents (critical-thinking, devils-advocate) are chat personas that raise one objection at a time and end with a synthesis of unresolved risks. Measured on the local answered sets (251 readable, 1060 questions): the person's pick differed from the agent's guess on 461 of 898 guessed questions (51%), and on 31 of 50 one-pager questions (62%), so guesses on major calls are wrong more often than right. Of 53 one-pagers, only 1 carried an `options_compared` block, the place the writing rubric puts "what is against each option"; the other 52 argued only for. The gap is enforcement of an existing rule, not a missing persona. A conversational critic does not fit an async page. Not built; follow-up if wanted: an `ask.py lint` warning when a `one_pager` has no `options_compared` block with non-empty `cons`, then re-measure the share of one-pagers that carry it.
 - Track: practice

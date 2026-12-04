@@ -64,6 +64,13 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20261204-1 · 2026-12-04 · Critic lens for decision pages (devil's advocate agents)
+- Summary: two awesome-copilot agents (critical-thinking, devils-advocate) are chat personas that raise one objection at a time and end with a synthesis of unresolved risks. Measured on the local answered sets (251 readable, 1060 questions): the person's pick differed from the agent's guess on 461 of 898 guessed questions (51%), and on 31 of 50 one-pager questions (62%), so guesses on major calls are wrong more often than right. Of 53 one-pagers, only 1 carried an `options_compared` block, the place the writing rubric puts "what is against each option"; the other 52 argued only for. The gap is enforcement of an existing rule, not a missing persona. A conversational critic does not fit an async page. Not built; follow-up if wanted: an `ask.py lint` warning when a `one_pager` has no `options_compared` block with non-empty `cons`, then re-measure the share of one-pagers that carry it.
+- Track: practice
+- Sources: [critical-thinking.agent.md](https://github.com/github/awesome-copilot/blob/main/agents/critical-thinking.agent.md), [devils-advocate.agent.md](https://github.com/github/awesome-copilot/blob/main/agents/devils-advocate.agent.md) (MIT)
+- Magnitude: minor
+- Applied: none
+
 ### R-20261024-6 · 2026-10-24 · Build verification (session 2)
 - Summary: Playwright 1.63.0 with installed Chrome 155 and Edge 156 on Windows 11: H.264 fixture plays (readyState ≥ 2, currentTime advances); `new ClipboardEvent('paste', {clipboardData: dt})` with a `File` in a `DataTransfer` reaches a `document` paste listener and uploads; `set_input_files` covers the file-input fallback; axe-core 4.10.2 injected with `add_script_tag` needs `bypass_csp=True` because the page's CSP allows only same-origin scripts. Answers one open question from R-W14 (Chromium only).
 - Track: testing

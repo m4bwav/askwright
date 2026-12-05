@@ -322,13 +322,11 @@ async function loadAgents() {
 }
 
 // Links to other plugins' pages. None goes in the breadcrumb: a bare "grindwright" link right after Projects once
-// read as the name of the current project. This project's own grind board opens from the Grind board section.
+// read as the name of the current project. The grind board link is left out: the Grind board section holds what
+// matters, and the mounted grind page showed grindwright's empty shell with no project name.
 function renderLinks(p) {
   const links = Object.assign({}, p.links || {});
-  const grind = links.grindwright;
   delete links.grindwright;
-  document.querySelector("#grind-link").hidden = !grind;
-  if (grind) document.querySelector("#grind-open").href = grind;
   const box = document.querySelector("#plugin-links");
   box.replaceChildren(...Object.entries(links).filter(([k]) => k !== "steerwright" || !document.querySelector('a[href="/go/steerwright"]'))
     .map(([k, href]) => { const a = node("a", k, "chip secondary"); a.href = href; a.title = `${k} page for this project`; return a; }));

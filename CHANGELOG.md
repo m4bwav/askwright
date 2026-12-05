@@ -6,6 +6,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.54.0
+
+### C-20261205-4 · 2026-12-05 · Wider sessions and project pages; one width for the question page
+- because: user request (more room on large screens on every page but the question page; the question page should line up on its widest part)
+- files: skills/askwright/scripts/page/dashboard.css (main), page/app.css (.wrap, .bar, .media, .gallery), tests/test_page.py (DashboardPageTests, FixturePageTests)
+- The sessions and project pages' main area is 86rem, 25% wider than 68.75rem (1100px). The question page had a 48rem text column with media, the gallery and the top bar breaking out to 72rem; the text, media, gallery and both bars now share one 72rem width. grindwright's grind page keeps its own stylesheet.
+
 ## 0.53.0
 
 ### C-20261205-3 · 2026-12-05 · Project page lists only question sets with open questions

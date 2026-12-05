@@ -446,6 +446,12 @@ class DashboardPageTests(PageCase):
                 "els => els.map(e => e.src || e.href)"):
             self.assertEqual(p.request.get(src).status, 200, src)
 
+    def test_main_area_is_86rem_wide_on_a_large_screen(self):
+        self.page.set_viewport_size({"width": 1800, "height": 900})
+        p = self.open()
+        rem = p.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+        self.assertAlmostEqual(p.evaluate("document.querySelector('main').getBoundingClientRect().width"), 86 * rem, delta=1)
+
     def test_stale_server_shows_restart_line(self):
         body = json.dumps({"ok": True, "sessions": self.fake_sessions(2), "server_version": "0.1.0", "stale": "9.9.9"})
         self.page.route("**/api/sessions", lambda r: r.fulfill(status=200, content_type="application/json", body=body))
@@ -648,6 +654,24 @@ class FixturePageTests(PageCase):
             p.click("#btn-next")
             p.wait_for_timeout(100)
         self.fail("never reached %s" % qid)
+
+    def test_one_page_width_for_text_media_and_bars(self):
+        # The question page lines up on its widest part (72rem): no column narrower than the media or the top bar.
+        self.page.set_viewport_size({"width": 1800, "height": 1000})
+        p = self.open()
+        rem = p.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+        boxes = p.evaluate("""() => Object.fromEntries(['.wrap', '.top .bar', '.bottom .bar', '[data-q] .media'].map(s => {
+            const el = document.querySelector(s); if (!el) return [s, null];
+            const r = el.getBoundingClientRect(); return [s, [r.left, r.right]]; }))""")
+        left, right = boxes[".wrap"]
+        self.assertAlmostEqual(right - left, 72 * rem, delta=1)
+        for sel in (".top .bar", ".bottom .bar"):
+            self.assertAlmostEqual(boxes[sel][0], left, delta=1, msg=sel)
+            self.assertAlmostEqual(boxes[sel][1], right, delta=1, msg=sel)
+        self.assertIsNotNone(boxes["[data-q] .media"])
+        m = boxes["[data-q] .media"]
+        self.assertGreaterEqual(m[0], left - 1)
+        self.assertLessEqual(m[1], right + 1)
 
     def test_compare_sides_revealed_after_pick(self):
         p = self.open()

@@ -1,4 +1,7 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; background: #f4f6f8; color: #182536; }
+/* Colours for rules added from 0.52.0 on; older rules still write theirs out. */
+:root { --accent-strong: #244b79; --on-accent: #ffffff; --line: #ced7e0; --muted-fg: #46586e; }
+@media (prefers-color-scheme: dark) { :root { --accent-strong: #a6caff; --on-accent: #12243d; --line: #65768b; --muted-fg: #b4c4d8; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
@@ -180,6 +183,10 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 .event.from-log .what { color: #33475e; }
 @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 /* Project page tabs: each panel starts right under the tab row. */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 .75rem; }
+.section-head h2 { margin: 0; }
+.filter { min-height: 2.25rem; padding: .3rem .9rem; font-size: .9rem; }
+.filter[aria-pressed=true] { background: var(--accent-strong); color: var(--on-accent); border-color: var(--accent-strong); }
 #panel-questions > section > h2, #panel-agents .running, #running-h, #panel-tracking .facts { margin-top: 0; }
 @media (prefers-color-scheme: dark) {
   .status { background: #26446b; color: #cfe1ff; }

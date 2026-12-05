@@ -5,6 +5,7 @@ const STATUS = {"active": "Active", "needs-direction": "Needs direction", "pause
 const KINDS = {prompt: "Prompt run", note: "Note", status: "Status", direction: "Needs direction", set: "Question set"};
 let project = null;
 let showAll = false;
+let showAnswered = false;  // the Questions tab lists only sets with open questions until this is pressed
 
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -149,9 +150,17 @@ function renderTimeline(p) {
 }
 
 function renderSets(p) {
-  const paged = askPager("sets", p.sets, () => renderSets(p));
-  document.querySelector("#sets").replaceChildren(...(p.sets.length ? [...paged.rows.map(setCard), paged.nav] :
-    [node("p", "No question sets yet. An agent adds one with ask.py new --project NAME.", "meta")]));
+  const open = p.sets.filter(r => r.pending > 0);
+  const others = p.sets.length - open.length;  // answered, or unavailable (no count to show)
+  const rows = showAnswered ? p.sets : open;
+  const toggle = document.querySelector("#show-answered");
+  toggle.hidden = !others;
+  toggle.setAttribute("aria-pressed", String(showAnswered));
+  toggle.textContent = `Show answered sets (${others})`;
+  const empty = !p.sets.length ? "No question sets yet. An agent adds one with ask.py new --project NAME." :
+    `No open questions. ${others} answered set${others === 1 ? " is" : "s are"} hidden: press Show answered sets to list ${others === 1 ? "it" : "them"}.`;
+  const paged = askPager("sets", rows, () => renderSets(p));
+  document.querySelector("#sets").replaceChildren(...(rows.length ? [...paged.rows.map(setCard), paged.nav] : [node("p", empty, "meta")]));
 }
 
 function render(p) {
@@ -373,6 +382,7 @@ for (const button of document.querySelectorAll("[data-tab]")) {
 window.addEventListener("hashchange", () => { const key = location.hash.slice(1); if (TABS.includes(key)) showTab(key); });
 showTab(tab);
 
+document.querySelector("#show-answered").addEventListener("click", () => { showAnswered = !showAnswered; if (project) renderSets(project); });
 document.querySelector("#show-log").addEventListener("change", () => project && renderTimeline(project));
 document.querySelector("#more-history").addEventListener("click", () => { showAll = !showAll; if (project) renderTimeline(project); });
 load();

@@ -6,6 +6,17 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.52.0
+
+### C-20261205-2 · 2026-12-05 · Project page tabs, open sets only, wider pages, a breadcrumb that names the project
+- because: user request (project page sections were unhelpful where they sat; the breadcrumb showed the wrong project; more room on large screens; All sessions moves beside the project name on a question page)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, page/index.html, page/app.css, references/schema.md (back_link, Projects), tests/test_page.py (DashboardPageTests, ListenPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
+- The project page has three tabs. Questions (first) holds the question sets and History; Agent Management holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. The Needs you banner stays above the tabs. `#agents` or `#tracking` in the address opens that tab.
+- The Questions tab lists only sets with open questions; a Show answered sets (N) toggle lists the rest.
+- The sessions and project pages' main area is 86rem wide, 25% more than before.
+- The breadcrumb ends with the project's name. The grindwright link had sat right after Projects, unstyled, and read as the name of the current project on projects with a grind board; plugin links are now labelled buttons (Open in grindwright) beside the title.
+- On a question page, the All sessions button is gone from the top bar; an askwright icon right of the project name links to all sessions.
+
 ## 0.50.3
 
 ## 0.50.2

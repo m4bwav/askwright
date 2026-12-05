@@ -17,6 +17,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - The breadcrumb ends with the project's name. The grindwright link had sat right after Projects, unstyled, and read as the name of the current project on projects with a grind board; plugin links are now labelled buttons (Open in grindwright) beside the title.
 - On a question page, the All sessions button is gone from the top bar; an askwright icon right of the project name links to all sessions.
 
+## 0.51.0
+
+### C-20261203-1 · 2026-12-03 · Presence refs are no longer branches and go away when nothing runs
+- because: user request (a claim branch with no pull request was found lingering in a project repository; refs that never get a pull request must not sit around as branches)
+- files: skills/askwright/scripts/agents.py (remote_refs, remote_rows, publish, matching_refs, drop_ref), tests/test_ask.py (AgentsTests), tests/fixtures/fake_gh_refs.py
+`agents.py --publish` now writes this machine's presence to `refs/grindwright/presence/<machine>`, outside `refs/heads`, so the host shows no branch for it and a default fetch does not download it; a machine with no live session deletes that ref instead of writing one, and every publish deletes the machine's old `grind-presence/<machine>` branch. Readers take claims from `refs/grindwright/claims/` (grindwright's new namespace) and presence from `refs/grindwright/presence/`, still read the legacy `grind-claim/` and `grind-presence/` branches, and prefer the namespace when a key is in both. Presence not replaced for over an hour, or with no time, is no longer shown; readers never delete another machine's refs.
+
 ## 0.50.3
 
 ## 0.50.2

@@ -352,6 +352,33 @@ document.querySelector("#copy-start").addEventListener("click", async () => {
   const next = project && project.prompt_files[0];
   if (next) toast(await copyText(`Execute ${next.path}`) ? "Start command copied" : "Copy failed: select the path instead");
 });
+// Questions, Agent Management and Tracking tabs. Questions opens first; #agents or #tracking in the address opens
+// another, and the address follows the tab so a reload or a shared link keeps it.
+const TABS = ["questions", "agents", "tracking"];
+let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "questions";
+function showTab(key, focus) {
+  tab = key;
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    const on = button.dataset.tab === key;
+    button.setAttribute("aria-selected", String(on));
+    button.tabIndex = on ? 0 : -1;
+    document.querySelector("#" + button.getAttribute("aria-controls")).hidden = !on;
+    if (on && focus) button.focus();
+  }
+  const hash = key === "questions" ? "" : "#" + key;
+  if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
+}
+for (const button of document.querySelectorAll("[data-tab]")) {
+  button.addEventListener("click", () => showTab(button.dataset.tab));
+  button.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
+    showTab(TABS[(TABS.indexOf(tab) + step) % TABS.length], true);
+  });
+}
+window.addEventListener("hashchange", () => { const key = location.hash.slice(1); if (TABS.includes(key)) showTab(key); });
+showTab(tab);
+
 document.querySelector("#show-log").addEventListener("change", () => project && renderTimeline(project));
 document.querySelector("#more-history").addEventListener("click", () => { showAll = !showAll; if (project) renderTimeline(project); });
 load();

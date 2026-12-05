@@ -495,6 +495,28 @@ class DashboardPageTests(PageCase):
         self.assertEqual(p.locator("a[href='/grind/reel/']").count(), 0)
         self.assertEqual(p.locator("a", has_text="grindwright").count(), 0)
 
+    def test_tabs_keyboard_and_address(self):
+        self.serve(sets=1)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(p.locator("[role=tab][aria-selected=true]").inner_text(), "Questions")
+        self.assertTrue(p.locator("#panel-agents").is_hidden())
+        self.assertTrue(p.locator("#panel-tracking").is_hidden())
+        p.focus("#tab-questions")
+        p.keyboard.press("ArrowRight")
+        self.assertEqual(p.evaluate("document.activeElement.id"), "tab-agents")
+        self.assertTrue(p.locator("#running-h").is_visible())
+        self.assertTrue(p.locator("#panel-questions").is_hidden())
+        p.keyboard.press("ArrowLeft")
+        p.keyboard.press("ArrowLeft")
+        self.assertEqual(p.evaluate("document.activeElement.id"), "tab-tracking")
+        self.assertTrue(p.locator("#goals-h").is_visible())
+        self.assertTrue(p.url.endswith("#tracking"))
+        p.goto("about:blank")
+        p.goto(self.url + "projects/reel#agents")
+        p.wait_for_selector("#panel-agents:visible")
+        self.assertEqual(p.locator("[role=tab][aria-selected=true]").inner_text(), "Agents")
+
     def test_empty_and_error_with_retry(self):
         state = self.serve(fail="boom")
         p = self.page

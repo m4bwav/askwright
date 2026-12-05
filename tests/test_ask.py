@@ -2738,8 +2738,9 @@ class AgentsTests(unittest.TestCase):
         return state, mock.patch.dict(os.environ, env)
 
     def test_publish_writes_presence_outside_branches(self):
-        """0.51.0: presence is refs/grindwright/presence/<machine>, never a branch; a legacy branch is deleted."""
-        state, env = self.remote({"heads/grind-presence/far-pc": {"machine": "far-pc", "rows": []}})
+        """0.51.1: presence is refs/askwright/presence/<machine>, never a branch; legacy refs are deleted once."""
+        state, env = self.remote({"heads/grind-presence/far-pc": {"machine": "far-pc", "rows": []},
+                                  "grindwright/presence/far-pc": {"machine": "far-pc", "rows": []}})
         self.transcript("s-here", 1)
         self.live("s-here")
         with env:
@@ -2748,55 +2749,64 @@ class AgentsTests(unittest.TestCase):
             again = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
         self.assertTrue(again["ok"], again)
         st = json.loads(state.read_text(encoding="utf-8"))
-        self.assertEqual(list(st["refs"]), ["grindwright/presence/far-pc"])
+        self.assertEqual(list(st["refs"]), ["askwright/presence/far-pc"])
         self.assertIn("POST repos/o/r/git/refs", st["calls"])
-        self.assertIn("PATCH repos/o/r/git/refs/grindwright/presence/far-pc", st["calls"])
-        self.assertIn("DELETE repos/o/r/git/refs/heads/grind-presence/far-pc", st["calls"])
+        self.assertIn("PATCH repos/o/r/git/refs/askwright/presence/far-pc", st["calls"])
+        deletes = [c for c in st["calls"] if c.startswith("DELETE")]
+        self.assertEqual(sorted(deletes), ["DELETE repos/o/r/git/refs/grindwright/presence/far-pc",
+                                           "DELETE repos/o/r/git/refs/heads/grind-presence/far-pc"])
         self.assertFalse([c for c in st["calls"] if c.startswith(("POST", "PATCH")) and "/heads/" in c])
 
-    def test_publish_with_nothing_live_deletes_presence(self):
-        """0.51.0: a machine with no live session removes its presence instead of writing one."""
-        state, env = self.remote({"grindwright/presence/far-pc": {"machine": "far-pc", "rows": []},
-                                  "heads/grind-presence/far-pc": {"machine": "far-pc", "rows": []},
-                                  "grindwright/presence/other-pc": {"machine": "other-pc", "rows": []}})
-        self.transcript("s-ended", 30)  # recent, but no live process
+    def test_publish_keeps_presence_while_any_session_shows(self):
+        """0.51.1: a quiet session (no live process) still publishes; only a machine with no rows deletes its ref."""
+        state, env = self.remote({"askwright/presence/far-pc": {"machine": "far-pc", "rows": []},
+                                  "askwright/presence/other-pc": {"machine": "other-pc", "rows": []}})
+        self.transcript("s-quiet", 30)  # recent, but no live process: waiting on a person, or asleep
         with env:
             out = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
+            self.assertEqual((out["published"], out["cleared"], out["rows"]), (["o/r"], [], 1), out)
+            (self.home / "projects").rename(self.tmp / "gone")  # nothing on this machine any more
+            gone = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
             again = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
-        self.assertTrue(out["ok"], out)
-        self.assertEqual((out["published"], out["cleared"]), ([], ["o/r"]))
+        self.assertEqual((gone["published"], gone["cleared"]), ([], ["o/r"]), gone)
         self.assertTrue(again["ok"], again)  # nothing left to delete is not a failure
         st = json.loads(state.read_text(encoding="utf-8"))
-        self.assertEqual(list(st["refs"]), ["grindwright/presence/other-pc"])
-        self.assertFalse([c for c in st["calls"] if c.startswith(("POST", "PATCH"))])
+        self.assertEqual(list(st["refs"]), ["askwright/presence/other-pc"])
 
-    def test_remote_refs_reads_both_namespaces_and_prefers_new(self):
-        """0.51.0: claims and presence are read from refs/grindwright/ and the legacy branches; the namespace wins."""
+    def test_remote_refs_reads_every_namespace_and_prefers_new(self):
+        """0.51.1: claims from refs/grindwright/claims/ and legacy branches; presence from refs/askwright/presence/,
+        then the legacy refs/grindwright/presence/ and grind-presence/ branches. The first place wins per key."""
         stamp = self.agents.iso(self.now)
         _, env = self.remote({
             "grindwright/claims/k1": {"machine": "pc-new", "item": "i1"},
             "heads/grind-claim/k1": {"machine": "pc-old", "item": "i1"},
             "heads/grind-claim/k2": {"machine": "pc-old", "item": "i2"},
-            "grindwright/presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "new"}]},
+            "askwright/presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "new"}]},
+            "grindwright/presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "mid"}]},
             "heads/grind-presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "old"}]},
+            "grindwright/presence/pc-c": {"machine": "pc-c", "at": stamp, "rows": [{"session": "c"}]},
             "heads/grind-presence/pc-b": {"machine": "pc-b", "at": stamp, "rows": [{"session": "b"}]}})
         with env:
             data = self.agents.remote_refs("o/r")
         claims = {c["key"]: c["machine"] for c in data["claims"]}
         self.assertEqual(claims, {"k1": "pc-new", "k2": "pc-old"})
         presence = {p["key"]: [r["session"] for r in p["rows"]] for p in data["presence"]}
-        self.assertEqual(presence, {"pc-a": ["new"], "pc-b": ["b"]})
+        self.assertEqual(presence, {"pc-a": ["new"], "pc-b": ["b"], "pc-c": ["c"]})
 
-    def test_old_presence_is_ignored(self):
-        """0.51.0: presence not replaced for over an hour (or with no time) is a machine that is gone, not shown."""
+    def test_old_presence_is_stale_not_hidden(self):
+        """0.51.1: a machine that stopped publishing (asleep, off) shows as possibly stale; only after the
+        transcript window (a day) is it no longer shown."""
         data = {"claims": [], "presence": [
             {"machine": "fresh", "at": self.agents.iso(self.now - 5 * 60), "rows": [{"session": "f", "status": "live"}]},
-            {"machine": "gone", "at": self.agents.iso(self.now - 61 * 60), "rows": [{"session": "g", "status": "live"}]},
-            {"machine": "nodate", "rows": [{"session": "n", "status": "live"}]}]}
+            {"machine": "asleep", "at": self.agents.iso(self.now - 180 * 60), "rows": [{"session": "a", "status": "live"}]},
+            {"machine": "nodate", "rows": [{"session": "n", "status": "live"}]},
+            {"machine": "gone", "at": self.agents.iso(self.now - 25 * 3600), "rows": [{"session": "g", "status": "live"}]}]}
         with mock.patch.object(self.agents, "remote_refs", return_value=data):
-            rows = self.agents.remote_rows("o/r", self.now, me="here")
-        self.assertEqual([r["session"] for r in rows], ["f"])
-        self.assertEqual(rows[0]["status"], "live")
+            rows = {r["session"]: r for r in self.agents.remote_rows("o/r", self.now, me="here")}
+        self.assertEqual(sorted(rows), ["a", "f", "n"])
+        self.assertEqual(rows["f"]["status"], "live")
+        self.assertEqual((rows["a"]["status"], rows["n"]["status"]), ("possibly stale", "possibly stale"))
+        self.assertIn("asleep last published 180 min ago", rows["a"]["stale_reason"])
 
     def test_chain_claims(self):
         """0.39.0: open chainwright claims show; a fresh one joins the session naming its prompt, an old one is stale."""

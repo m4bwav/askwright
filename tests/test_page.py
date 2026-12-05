@@ -453,20 +453,22 @@ class DashboardPageTests(PageCase):
         p.wait_for_selector("#stale:visible")
         self.assertIn("ask.py dashboard", p.locator("#stale").inner_text())
 
-    def project(self, sets):
+    def project(self, sets, answered=0, links=None):
+        # `sets` sets with an open question, then `answered` sets with none.
         now = "2026-11-23T10:00:00Z"
         return {"name": "Reel", "slug": "reel", "status": "active", "description": "", "goals": [], "timeline": [],
                 "prompt_files": [], "handoffs": [], "repos": [], "dirs": [], "created": now, "last_worked": now,
-                "first_prompt": None, "last_prompt": None, "prompt_runs": 0, "pending": 0, "answered": 0,
-                "links": {}, "sets": [{"id": "s%d" % i, "title": "Set %d" % i, "pending": 0, "answered": 1,
-                                       "created": now, "last_worked": now} for i in range(sets)]}
+                "first_prompt": None, "last_prompt": None, "prompt_runs": 0, "pending": sets, "answered": answered,
+                "links": links or {}, "sets": [{"id": "s%d" % i, "title": "Set %d" % i, "pending": int(i < sets),
+                                                "answered": 1, "created": now, "last_worked": now}
+                                               for i in range(sets + answered)]}
 
-    def serve(self, fail=None, sets=0):
+    def serve(self, fail=None, sets=0, answered=0, links=None):
         state = {"fail": fail}
         def handler(route):
             if state["fail"]:
                 return route.fulfill(status=500, content_type="application/json", body='{"ok":false,"error":"%s"}' % state["fail"])
-            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "project": self.project(sets)}))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "project": self.project(sets, answered, links)}))
         self.page.route("**/api/project?*", handler)
         self.page.goto(self.url + "projects/reel")
         return state
@@ -479,6 +481,27 @@ class DashboardPageTests(PageCase):
         p.locator("#sets .pager").get_by_role("button", name="Next").click()
         p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
         self.assertIn("sets-page=2", p.url)
+
+    def test_breadcrumb_ends_with_this_project_and_the_grind_board_opens_from_its_section(self):
+        # A bare "grindwright" link right after "Projects" read as the name of the current project.
+        grind = {"waiting": [], "working": [], "asks": [], "counts": {}}
+        self.page.route("**/api/project-extras?*", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"ok": True, "grind": grind, "chain_runs": {"runs": []}})))
+        self.serve(sets=1, links={"grindwright": "/grind/reel/"})
+        p = self.page
+        p.wait_for_selector("#grind-link a[href='/grind/reel/']")
+        crumbs = p.locator("nav.crumbs")
+        self.assertEqual(" ".join(crumbs.inner_text().split()), "All sessions / Projects / Reel")
+        self.assertEqual(crumbs.locator("[aria-current=page]").inner_text(), "Reel")
+        self.assertEqual(crumbs.locator("a").count(), 2)
+        self.assertEqual(p.locator("a", has_text="grindwright").count(), 0)
+        link = p.locator("#grind a#grind-open")
+        self.assertTrue(link.is_visible())
+        self.assertEqual(link.inner_text(), "Open the full grind board")
+        p.goto("about:blank")
+        self.serve(sets=1)
+        p.wait_for_selector("#sets .set-card")
+        self.assertTrue(p.locator("#grind-link").is_hidden())
 
     def test_empty_and_error_with_retry(self):
         state = self.serve(fail="boom")

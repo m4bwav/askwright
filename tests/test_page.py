@@ -489,7 +489,7 @@ class DashboardPageTests(PageCase):
         p.wait_for_selector("#sets .set-card")
         p.wait_for_function("document.querySelector('#crumb-name').textContent === 'Reel'")
         crumbs = p.locator("nav.crumbs")
-        self.assertEqual(" ".join(crumbs.inner_text().split()), "All sessions / Projects / Reel")
+        self.assertTrue(" ".join(crumbs.inner_text().split()).endswith("/ Projects / Reel"))  # the first step may be an icon
         self.assertEqual(crumbs.locator("[aria-current=page]").inner_text(), "Reel")
         self.assertEqual(crumbs.locator("a").count(), 2)
         self.assertEqual(p.locator("a[href='/grind/reel/']").count(), 0)

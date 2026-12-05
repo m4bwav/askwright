@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/dashboard.css (main), page/app.css (.wrap, .bar, .media, .gallery), tests/test_page.py (DashboardPageTests, FixturePageTests)
 - The sessions and project pages' main area is 86rem, 25% wider than 68.75rem (1100px). The question page had a 48rem text column with media, the gallery and the top bar breaking out to 72rem; the text, media, gallery and both bars now share one 72rem width. grindwright's grind page keeps its own stylesheet.
 
+## 0.52.0
+
+### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
+- because: user request (the project page's sections were unhelpful where they sat; the question sets should be the main view)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
+- The title, description and Needs you banner stay at the top; three tabs start below them. Questions (first) holds the question sets and History; Agents holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. `#agents` or `#tracking` in the address opens that tab; arrow keys move between tabs.
+
 ## 0.51.1
 
 ### C-20261205-2 · 2026-12-05 · Presence stays visible while a session may be running, under askwright's own ref

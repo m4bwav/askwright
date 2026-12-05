@@ -6,7 +6,14 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.50.3
+
 ## 0.50.2
+
+### C-20261205-1 · 2026-12-05 · Budget counts only read text (0.50.3)
+- because: user request (yellow size rows came from scripts and content that never enter the model's context)
+- files: scripts/budget.py
+- The size budget counts only what an agent reads. The installed-folder KB row is now "readable markdown in skills/, KB" (.md and .txt under skills/, evals and fixtures excluded; green 75, yellow 125, 51 KB today). Raw installed size, tracked repository size and the largest file under skills/ are info rows: printed, never yellow, red only past an accident ceiling (installed 5 MB, repository 20 MB, any file under skills/ 1 MB). No skill content changed.
 
 ### C-20261128-1 · 2026-11-28 · A set posted again no longer keeps its pull request a draft
 - because: user request (a pull request stayed a draft after every answer was applied: the set had been posted twice, and gh-applied cited only the newer post, so the first post's hold was never released)

@@ -480,6 +480,17 @@ class DashboardPageTests(PageCase):
         p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
         self.assertIn("sets-page=2", p.url)
 
+    def test_breadcrumb_starts_with_the_askwright_icon(self):
+        self.serve(sets=1)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        home = p.locator("nav.crumbs a").first
+        self.assertEqual(home.get_attribute("href"), "/sessions")
+        self.assertEqual(home.get_attribute("aria-label"), "All sessions")
+        self.assertEqual(home.locator("img").get_attribute("src"), "/favicon.svg")
+        self.assertTrue(p.evaluate("document.querySelector('nav.crumbs .home img').naturalWidth > 0"))
+        self.assertNotIn("All sessions", p.locator("nav.crumbs").inner_text())
+
     def test_empty_and_error_with_retry(self):
         state = self.serve(fail="boom")
         p = self.page

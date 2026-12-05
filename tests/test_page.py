@@ -500,7 +500,7 @@ class DashboardPageTests(PageCase):
         p.goto("about:blank")
         p.goto(self.url + "projects/reel#agents")
         p.wait_for_selector("#panel-agents:visible")
-        self.assertEqual(p.locator("[role=tab][aria-selected=true]").inner_text(), "Agent Management")
+        self.assertEqual(p.locator("[role=tab][aria-selected=true]").inner_text(), "Agents")
 
     def test_empty_and_error_with_retry(self):
         state = self.serve(fail="boom")

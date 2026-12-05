@@ -6,6 +6,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.52.0
+
+### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
+- because: user request (the project page's sections were unhelpful where they sat; the question sets should be the main view)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
+- The title, description and Needs you banner stay at the top; three tabs start below them. Questions (first) holds the question sets and History; Agents holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. `#agents` or `#tracking` in the address opens that tab; arrow keys move between tabs.
+
 ## 0.51.0
 
 ### C-20261203-1 · 2026-12-03 · Presence refs are no longer branches and go away when nothing runs

@@ -32,6 +32,10 @@ jobs:
         run: python tests/test_ask.py
       - name: size budget
         run: python scripts/budget.py
+      - name: version copies agree and change files are well formed
+        run: |
+          python scripts/bump.py
+          python tests/test_bump.py
   page:
     runs-on: ubuntu-latest
     steps:

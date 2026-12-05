@@ -510,6 +510,14 @@ class DashboardPageTests(PageCase):
         p.wait_for_selector("#sets .set-card")
         self.assertTrue(p.locator("#show-answered").is_hidden())
 
+    def test_main_area_is_86rem_wide_on_a_large_screen(self):
+        self.page.set_viewport_size({"width": 1800, "height": 900})
+        self.serve(sets=1)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        rem = p.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+        self.assertAlmostEqual(p.evaluate("document.querySelector('main').getBoundingClientRect().width"), 86 * rem, delta=1)
+
     def test_tabs_keyboard_and_address(self):
         self.serve(sets=1)
         p = self.page

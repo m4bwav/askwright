@@ -1151,6 +1151,18 @@ class ListenPageTests(PageCase):
         self.wait_saved()
         self.assertEqual(p.locator(".bench-label").all_inner_texts(), ["Left (Take 2)", "Right (Take 5)"])
 
+    def test_askwright_icon_right_of_the_project_name_replaces_all_sessions(self):
+        p = self.open()
+        home = p.locator("#home-link")
+        self.assertEqual(home.get_attribute("href"), "/sessions")
+        self.assertEqual(home.get_attribute("aria-label"), "All sessions")
+        self.assertTrue(home.is_visible())
+        line, icon = p.locator("#project-line").bounding_box(), home.bounding_box()
+        self.assertGreaterEqual(icon["x"], line["x"] + line["width"])
+        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 4)
+        self.assertEqual(p.locator("#top-links a[href='/sessions'], #more-menu a[href='/sessions']").count(), 0)
+        self.assertEqual(p.get_by_text("All sessions", exact=True).count(), 0)
+
     def test_project_label_and_copy_prompt(self):
         self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.url.rstrip("/"))
         plans = self.dir / "ai-docs" / "plans"

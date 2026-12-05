@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, tests/test_page.py (DashboardPageTests)
 - The "grindwright" in the breadcrumb was this project's link to its own grind board (`/grind/<slug>/`), placed right after Projects and unstyled, so on projects with grind state it read as a breadcrumb step naming another project. The breadcrumb is now All sessions / Projects / <name>. The grind board link is gone: the Grind board section already shows the project's board, and the mounted grind page showed grindwright's empty "Grind status" shell with no project name. steerwright's link sits on the Project label line, as on the sessions page.
 
+## 0.51.1
+
+### C-20261205-2 · 2026-12-05 · Presence stays visible while a session may be running, under askwright's own ref
+- because: user request (review of 0.51.0 after it merged: it hid sessions the module exists to show, and wrote askwright's presence into grindwright's namespace)
+- files: skills/askwright/scripts/agents.py (PRESENCE_REFS, remote_cache, remote_rows, publish), tests/test_ask.py (AgentsTests), tests/fixtures/fake_gh_refs.py
+Presence moves to `refs/askwright/presence/<machine>`: askwright writes it, so it lives in askwright's namespace; `refs/grindwright/` is left to grindwright's claims. A machine deletes its presence ref only when it has no rows at all; a quiet session with no live process (waiting on a person, or a laptop asleep) is still published. Presence another machine stopped replacing shows as possibly stale again, as before 0.51.0, and is hidden only after a day, the window past which transcripts are not read. This machine's legacy refs (`grind-presence/` branches and 0.51.0's `refs/grindwright/presence/`) are deleted once per repository, remembered under ASKWRIGHT_HOME, instead of on every publish; all three places are still read.
+
 ## 0.51.0
 
 ### C-20261203-1 · 2026-12-03 · Presence refs are no longer branches and go away when nothing runs

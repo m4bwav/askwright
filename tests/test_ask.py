@@ -2675,29 +2675,111 @@ class AgentsTests(unittest.TestCase):
                "FAKE_REFS_STATE": str(state), "ASKWRIGHT_HOME": str(self.tmp / "aw")}
         with mock.patch.dict(os.environ, env):
             self.transcript("s-there", 2)
+            self.live("s-there")
             # the other machine publishes: its rows carry no message text
-            out = self.agents.publish([str(self.proj)], self.home, self.now, me="jenny-desktop")
+            out = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
             self.assertTrue(out["ok"], out)
             self.assertNotIn("SECRET", state.read_text(encoding="utf-8"))
-            again = self.agents.publish([str(self.proj)], self.home, self.now, me="jenny-desktop")
+            again = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
             self.assertTrue(again["ok"], again)  # replaced in place
             # and a shared claim of a session it did not publish, lease long gone
             st = json.loads(state.read_text(encoding="utf-8"))
-            claim = {"machine": "jenny-desktop", "session": "g-old", "item": "g1", "title": "Fix the well",
+            claim = {"machine": "far-pc", "session": "g-old", "item": "g1", "title": "Fix the well",
                      "at": "2020-01-01T00:00:00+00:00", "until": "2020-01-01T06:00:00+00:00"}
             st["commits"]["cl"] = {"message": "grindwright claim t-x\n\n" + json.dumps(claim),
                                    "tree": {"sha": "t0"}, "parents": []}
             st["refs"]["heads/grind-claim/t-x"] = "cl"
             state.write_text(json.dumps(st), encoding="utf-8")
             (self.home / "projects").rename(self.tmp / "gone")  # this machine now sees nothing locally
+            (self.home / "sessions" / "s-there.json").unlink()
             rows = self.agents.collect([str(self.proj)], self.home, self.now, remote=True)["rows"]
         mine = [r for r in rows if r.get("session") == "s-there"]
         self.assertEqual(len(mine), 1)
-        self.assertEqual(mine[0]["machine"], "jenny-desktop")
-        self.assertIn("published by jenny-desktop 0 min ago", mine[0]["evidence"][0])
+        self.assertEqual(mine[0]["machine"], "far-pc")
+        self.assertIn("published by far-pc 0 min ago", mine[0]["evidence"][0])
         old = next(r for r in rows if r.get("session") == "g-old")
         self.assertEqual(old["status"], "possibly stale")
         self.assertIn("lease ran out", old["stale_reason"])
+
+    def live(self, sid):
+        (self.home / "sessions" / f"{sid}.json").write_text(json.dumps(
+            {"pid": os.getpid(), "sessionId": sid, "cwd": str(self.proj), "kind": "interactive"}), encoding="utf-8")
+
+    def remote(self, refs=None):
+        """A shared project on o/r through the fake gh; refs maps a ref (without refs/) to its commit's JSON line."""
+        (self.proj / "ai-docs" / "grind" / "profile.json").write_text(
+            json.dumps({"work": {"remote": {"repo": "o/r"}}}), encoding="utf-8")
+        state = self.tmp / "refs.json"
+        st = {"refs": {}, "commits": {"base": {"message": "", "tree": {"sha": "t0"}, "parents": []}}, "n": 0}
+        for i, (ref, line) in enumerate((refs or {}).items()):
+            st["commits"][f"s{i}"] = {"message": "seeded\n\n" + json.dumps(line), "tree": {"sha": "t0"},
+                                      "parents": [{"sha": "base"}]}
+            st["refs"][ref] = f"s{i}"
+        state.write_text(json.dumps(st), encoding="utf-8")
+        env = {"ASKWRIGHT_GH": json.dumps([sys.executable, str(FIX / "fake_gh_refs.py")]),
+               "FAKE_REFS_STATE": str(state), "ASKWRIGHT_HOME": str(self.tmp / "aw")}
+        return state, mock.patch.dict(os.environ, env)
+
+    def test_publish_writes_presence_outside_branches(self):
+        """0.51.0: presence is refs/grindwright/presence/<machine>, never a branch; a legacy branch is deleted."""
+        state, env = self.remote({"heads/grind-presence/far-pc": {"machine": "far-pc", "rows": []}})
+        self.transcript("s-here", 1)
+        self.live("s-here")
+        with env:
+            out = self.agents.publish([str(self.proj)], self.home, self.now, me="Far-PC")
+            self.assertEqual(out["published"], ["o/r"], out)
+            again = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
+        self.assertTrue(again["ok"], again)
+        st = json.loads(state.read_text(encoding="utf-8"))
+        self.assertEqual(list(st["refs"]), ["grindwright/presence/far-pc"])
+        self.assertIn("POST repos/o/r/git/refs", st["calls"])
+        self.assertIn("PATCH repos/o/r/git/refs/grindwright/presence/far-pc", st["calls"])
+        self.assertIn("DELETE repos/o/r/git/refs/heads/grind-presence/far-pc", st["calls"])
+        self.assertFalse([c for c in st["calls"] if c.startswith(("POST", "PATCH")) and "/heads/" in c])
+
+    def test_publish_with_nothing_live_deletes_presence(self):
+        """0.51.0: a machine with no live session removes its presence instead of writing one."""
+        state, env = self.remote({"grindwright/presence/far-pc": {"machine": "far-pc", "rows": []},
+                                  "heads/grind-presence/far-pc": {"machine": "far-pc", "rows": []},
+                                  "grindwright/presence/other-pc": {"machine": "other-pc", "rows": []}})
+        self.transcript("s-ended", 30)  # recent, but no live process
+        with env:
+            out = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
+            again = self.agents.publish([str(self.proj)], self.home, self.now, me="far-pc")
+        self.assertTrue(out["ok"], out)
+        self.assertEqual((out["published"], out["cleared"]), ([], ["o/r"]))
+        self.assertTrue(again["ok"], again)  # nothing left to delete is not a failure
+        st = json.loads(state.read_text(encoding="utf-8"))
+        self.assertEqual(list(st["refs"]), ["grindwright/presence/other-pc"])
+        self.assertFalse([c for c in st["calls"] if c.startswith(("POST", "PATCH"))])
+
+    def test_remote_refs_reads_both_namespaces_and_prefers_new(self):
+        """0.51.0: claims and presence are read from refs/grindwright/ and the legacy branches; the namespace wins."""
+        stamp = self.agents.iso(self.now)
+        _, env = self.remote({
+            "grindwright/claims/k1": {"machine": "pc-new", "item": "i1"},
+            "heads/grind-claim/k1": {"machine": "pc-old", "item": "i1"},
+            "heads/grind-claim/k2": {"machine": "pc-old", "item": "i2"},
+            "grindwright/presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "new"}]},
+            "heads/grind-presence/pc-a": {"machine": "pc-a", "at": stamp, "rows": [{"session": "old"}]},
+            "heads/grind-presence/pc-b": {"machine": "pc-b", "at": stamp, "rows": [{"session": "b"}]}})
+        with env:
+            data = self.agents.remote_refs("o/r")
+        claims = {c["key"]: c["machine"] for c in data["claims"]}
+        self.assertEqual(claims, {"k1": "pc-new", "k2": "pc-old"})
+        presence = {p["key"]: [r["session"] for r in p["rows"]] for p in data["presence"]}
+        self.assertEqual(presence, {"pc-a": ["new"], "pc-b": ["b"]})
+
+    def test_old_presence_is_ignored(self):
+        """0.51.0: presence not replaced for over an hour (or with no time) is a machine that is gone, not shown."""
+        data = {"claims": [], "presence": [
+            {"machine": "fresh", "at": self.agents.iso(self.now - 5 * 60), "rows": [{"session": "f", "status": "live"}]},
+            {"machine": "gone", "at": self.agents.iso(self.now - 61 * 60), "rows": [{"session": "g", "status": "live"}]},
+            {"machine": "nodate", "rows": [{"session": "n", "status": "live"}]}]}
+        with mock.patch.object(self.agents, "remote_refs", return_value=data):
+            rows = self.agents.remote_rows("o/r", self.now, me="here")
+        self.assertEqual([r["session"] for r in rows], ["f"])
+        self.assertEqual(rows[0]["status"], "live")
 
     def test_chain_claims(self):
         """0.39.0: open chainwright claims show; a fresh one joins the session naming its prompt, an old one is stale."""

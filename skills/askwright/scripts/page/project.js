@@ -6,6 +6,7 @@ const STATUS = {"active": "Active", "needs-direction": "Needs direction", "pause
 const KINDS = {prompt: "Prompt run", note: "Note", status: "Status", direction: "Needs direction", set: "Question set"};
 let project = null;
 let showAll = false;
+let showCompleted = false;  // sets with no open question stay hidden until Show Completed is pressed
 
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -149,10 +150,22 @@ function renderTimeline(p) {
   more.textContent = showAll ? "Show fewer" : `Show all (${items.length})`;
 }
 
+// Completed: no open question and readable. An unavailable set stays listed, since its open count is unknown.
+const completed = r => !r.error && !(r.pending > 0);
+
 function renderSets(p) {
-  const paged = askPager("sets", p.sets, () => renderSets(p));
-  document.querySelector("#sets").replaceChildren(...(p.sets.length ? [...paged.rows.map(setCard), paged.nav] :
-    [node("p", "No question sets yet. An agent adds one with ask.py new --project NAME.", "meta")]));
+  const done = p.sets.filter(completed).length;
+  const rows = showCompleted ? p.sets : p.sets.filter(r => !completed(r));
+  const toggle = document.querySelector("#show-answered");
+  toggle.hidden = !done;
+  toggle.querySelector(".eye-label").textContent = showCompleted ? "Hide Completed" : "Show Completed";
+  toggle.querySelector(".eye-open").toggleAttribute("hidden", showCompleted);  // SVG has no .hidden property
+  toggle.querySelector(".eye-closed").toggleAttribute("hidden", !showCompleted);
+  toggle.title = `${showCompleted ? "Hide" : "Show"} the ${done} question set${done === 1 ? "" : "s"} with no open questions`;
+  const empty = !p.sets.length ? "No question sets yet. An agent adds one with ask.py new --project NAME." :
+    `No open questions. ${done} completed set${done === 1 ? " is" : "s are"} hidden: Show Completed lists ${done === 1 ? "it" : "them"}.`;
+  const paged = askPager("sets", rows, () => renderSets(p));
+  document.querySelector("#sets").replaceChildren(...(rows.length ? [...paged.rows.map(setCard), paged.nav] : [node("p", empty, "meta")]));
 }
 
 function render(p) {
@@ -379,6 +392,7 @@ for (const button of document.querySelectorAll("[data-tab]")) {
 window.addEventListener("hashchange", () => { const key = location.hash.slice(1); if (TABS.includes(key)) showTab(key); });
 showTab(tab);
 
+document.querySelector("#show-answered").addEventListener("click", () => { showCompleted = !showCompleted; if (project) renderSets(project); });
 document.querySelector("#show-log").addEventListener("change", () => project && renderTimeline(project));
 document.querySelector("#more-history").addEventListener("click", () => { showAll = !showAll; if (project) renderTimeline(project); });
 load();

@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, tests/test_page.py (DashboardPageTests)
 - The "grindwright" in the breadcrumb was this project's link to its own grind board (`/grind/<slug>/`), placed right after Projects and unstyled, so on projects with grind state it read as a breadcrumb step naming another project. The breadcrumb is now All sessions / Projects / <name>. The grind board link is gone: the Grind board section already shows the project's board, and the mounted grind page showed grindwright's empty "Grind status" shell with no project name. steerwright's link sits on the Project label line, as on the sessions page.
 
+## 0.53.0
+
+### C-20261205-3 · 2026-12-05 · Project page lists only question sets with open questions
+- because: user request (completed sets crowded the list; an open/closed eye at the right of the Question sets heading shows or hides them)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests)
+- Sets with no open question are hidden. A button at the right of the Question sets heading, on its line and centred, shows an open eye and "Show Completed", then a closed eye and "Hide Completed"; it is hidden when no set is completed, and the choice survives the 15 s refresh. An unavailable set stays listed, since its open count is unknown. With nothing open, the list says how many completed sets are hidden.
+
 ## 0.52.0
 
 ### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs

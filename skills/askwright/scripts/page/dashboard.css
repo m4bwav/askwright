@@ -81,6 +81,11 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 .places { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .places code { font-size: .9rem; padding: 2px 6px; background: #e8edf2; border-radius: 4px; }
 .sets { display: grid; gap: 14px; }
+/* A heading with a control at its right, both centred on one line (Question sets and Show Completed). */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 1.75rem 0 .75rem; }
+.section-head h2 { margin: 0; }
+.eye-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .3rem .6rem; border-color: transparent; background: none; color: inherit; font-weight: 600; }
+.eye-toggle svg { width: 1.25rem; height: 1.25rem; flex: none; }
 .set-card h3 { margin: 0 0 8px; font-size: 1.15rem; }
 @media (max-width: 640px) {
   table.sessions thead { display: block; border-bottom: 1px solid #e3e9ef; }
@@ -182,7 +187,7 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 .event.from-log .what { color: #33475e; }
 @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 /* Project page tabs: each panel starts right under the tab row. */
-#panel-questions > section > h2, #panel-agents .running, #running-h, #panel-tracking .facts { margin-top: 0; }
+#panel-questions > section > h2, #panel-questions > section > .section-head, #panel-agents .running, #running-h, #panel-tracking .facts { margin-top: 0; }
 @media (prefers-color-scheme: dark) {
   .status { background: #26446b; color: #cfe1ff; }
   .status[data-status=needs-direction] { background: #4a3210; color: #ffd79a; }

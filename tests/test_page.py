@@ -495,6 +495,41 @@ class DashboardPageTests(PageCase):
         self.assertEqual(p.locator("a[href='/grind/reel/']").count(), 0)
         self.assertEqual(p.locator("a", has_text="grindwright").count(), 0)
 
+    def test_completed_sets_hidden_until_show_completed(self):
+        self.serve(sets=2, answered=3)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+        toggle = p.locator("#show-answered")
+        head = p.locator(".section-head h2").bounding_box()
+        box = toggle.bounding_box()
+        self.assertLess(abs((box["y"] + box["height"] / 2) - (head["y"] + head["height"] / 2)), 3)  # one line, centred
+        self.assertGreater(box["x"], head["x"] + head["width"])  # at the right
+        self.assertEqual(toggle.inner_text().strip(), "Show Completed")
+        self.assertTrue(toggle.locator(".eye-open").is_visible())
+        self.assertTrue(toggle.locator(".eye-closed").is_hidden())
+        toggle.click()
+        self.assertEqual(p.locator("#sets .set-card").count(), 5)
+        self.assertEqual(toggle.inner_text().strip(), "Hide Completed")
+        self.assertTrue(toggle.locator(".eye-closed").is_visible())
+        self.assertTrue(toggle.locator(".eye-open").is_hidden())
+        p.wait_for_timeout(16000)  # the 15 s refresh redraws the list and keeps the choice
+        self.assertEqual(p.locator("#sets .set-card").count(), 5)
+        toggle.click()
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+
+    def test_only_completed_sets_says_so_and_none_completed_hides_the_toggle(self):
+        self.serve(answered=2)
+        p = self.page
+        p.wait_for_selector("#sets:has-text('No open questions')")
+        self.assertIn("2 completed sets are hidden", p.locator("#sets").inner_text())
+        p.click("#show-answered")
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+        p.goto("about:blank")
+        self.serve(sets=1)
+        p.wait_for_selector("#sets .set-card")
+        self.assertTrue(p.locator("#show-answered").is_hidden())
+
     def test_tabs_keyboard_and_address(self):
         self.serve(sets=1)
         p = self.page

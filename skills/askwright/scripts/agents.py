@@ -11,9 +11,10 @@ Sources (each optional; one that cannot be read is named in "problems", never si
   - git worktrees of each folder (a session in a worktree belongs to the project)
   - grindwright claims           <folder>/ai-docs/grind/ledger.jsonl items in state running, sessions/*.json
   - other machines               when the grind profile has "work.remote", the repository host's
-                                 refs/grindwright/claims/* (grindwright's shared claims) and refs/grindwright/presence/*,
+                                 refs/grindwright/claims/* (grindwright's shared claims) and refs/askwright/presence/*,
                                  where each machine publishes its own rows (publish()); refs outside refs/heads are not
-                                 branches. The legacy branches grind-claim/* and grind-presence/* are still read.
+                                 branches. The legacy refs grind-claim/*, grind-presence/* and grindwright/presence/*
+                                 are still read.
 
 Standard library only. Other plugins import collect(); `python agents.py --dir PATH` prints one JSON object.
 """
@@ -517,10 +518,9 @@ def time_totals(rows, now):
 # ---- other machines: shared through the repository host (grindwright's "work.remote" channel)
 
 CLAIM_REFS = ("grindwright/claims/", "heads/grind-claim/")  # under refs/: the namespace first, then legacy branches
-PRESENCE_REFS = ("grindwright/presence/", "heads/grind-presence/")
-PRESENCE_PREFIX, LEGACY_PRESENCE_PREFIX = PRESENCE_REFS
-PRESENCE_HEAD = "grindwright presence"
-PRESENCE_MAX_MINUTES = 60  # presence is replaced every few minutes; older than this, the machine is gone
+PRESENCE_REFS = ("askwright/presence/", "grindwright/presence/", "heads/grind-presence/")  # askwright's, then legacy
+PRESENCE_PREFIX, LEGACY_PRESENCE_PREFIXES = PRESENCE_REFS[0], PRESENCE_REFS[1:]
+PRESENCE_HEAD = "askwright presence"
 REMOTE_CACHE_SECONDS = 60
 PUBLISH_KEYS = ("session", "status", "machine", "branch", "title", "name", "kind", "started", "last_activity",
                 "minutes_quiet", "worktree", "cwd", "evidence", "from_parent_folder", "process_alive")
@@ -583,10 +583,14 @@ def drop_ref(repo, name):
     return True
 
 
+def remote_cache(name):
+    return Path(os.environ.get("ASKWRIGHT_HOME") or Path.home() / ".askwright").expanduser() / "remote-agents" / name
+
+
 def remote_refs(repo):
     """{"claims": [...], "presence": [...]} from the host, cached for a minute so page refreshes stay cheap.
     A key under both the namespace and a legacy branch is read from the namespace."""
-    cache = Path(os.environ.get("ASKWRIGHT_HOME") or Path.home() / ".askwright").expanduser() / "remote-agents" / (re.sub(r"[^A-Za-z0-9]+", "-", repo) + ".json")
+    cache = remote_cache(re.sub(r"[^A-Za-z0-9]+", "-", repo) + ".json")
     old = read_json(cache)
     if isinstance(old, dict) and time.time() - old.get("at", 0) < REMOTE_CACHE_SECONDS:
         return old
@@ -619,15 +623,18 @@ def remote_rows(repo, now, me=None):
             continue
         at = parse_iso(p.get("at"))
         age = round((now - at) / 60) if at else None
-        if age is None or age > PRESENCE_MAX_MINUTES:
-            continue  # a machine that stopped publishing long ago (or never said when) is not shown forever
+        if age is not None and age > WINDOW_HOURS * 60:
+            continue  # as old as a transcript that is no longer read: the machine has been gone a day
         for src in p.get("rows", []):
             r = {k: src[k] for k in PUBLISH_KEYS if k in src}
             r.update(machine=machine, remote=True, subagents=src.get("subagents") or [], claims=src.get("claims") or [])
-            if age > 2 * LIVE_MINUTES and r.get("status") == "live":
+            if age is None or age > RECENT_MINUTES:
+                r["status"] = "possibly stale"  # asleep or switched off mid-work: shown, never hidden
+                r["stale_reason"] = f"{machine} last published {age if age is not None else '?'} min ago"
+            elif age > 2 * LIVE_MINUTES and r.get("status") == "live":
                 r["status"] = "recent"  # the other machine stopped publishing: it may be off or asleep
-            r["minutes_quiet"] = (r.get("minutes_quiet") or 0) + age
-            r["evidence"] = [f"published by {machine} {age} min ago through {repo}"] + [
+            r["minutes_quiet"] = (r.get("minutes_quiet") or 0) + (age or 0)
+            r["evidence"] = [f"published by {machine} {age if age is not None else '?'} min ago through {repo}"] + [
                 f"{machine}: {e}" for e in (src.get("evidence") or [])[:3]]
             rows.append(r)
     for c in data.get("claims", []):
@@ -655,17 +662,17 @@ def remote_rows(repo, now, me=None):
 
 
 def publish(dirs, home=None, now=None, me=None):
-    """Write this machine's rows for the project to refs/grindwright/presence/<machine> on each remote repository,
-    or delete that ref when no session here is live, so nothing lingers once work stops. The legacy branch
-    grind-presence/<machine> is deleted either way. Only PUBLISH_KEYS travel, with claim ids and titles and
-    subagent descriptions: never message text."""
+    """Write this machine's rows for the project to refs/askwright/presence/<machine> on each remote repository,
+    or delete that ref when this machine has no rows at all (any row, live or quiet, keeps it: the other machine
+    must not be told nobody is here while a session may be). This machine's legacy refs (grind-presence/<machine>,
+    grindwright/presence/<machine>) are deleted once per repository, remembered under ASKWRIGHT_HOME.
+    Only PUBLISH_KEYS travel, with claim ids and titles and subagent descriptions: never message text."""
     now = now or time.time()
     me = (me or this_host()).lower()
     repos = remote_repos(dirs)
     if not repos:
         return {"ok": True, "published": [], "note": "no grind profile with work.remote"}
     data = collect(dirs, home, now, remote=False)
-    live = any(r.get("status") == "live" for r in data["rows"])
     rows = []
     for r in data["rows"]:
         row = {k: r[k] for k in PUBLISH_KEYS if k in r}
@@ -679,10 +686,21 @@ def publish(dirs, home=None, now=None, me=None):
     msg = (f"{PRESENCE_HEAD} {slug}{nl}{nl}Which agent sessions run on {slug} now; replaced every few minutes. "
            f"Do not merge.{nl}{nl}{json.dumps(body, sort_keys=True)}{nl}")
     done, cleared, problems = [], [], []
+    swept_file = remote_cache("legacy-presence-cleared.json")
+    swept = read_json(swept_file)
+    swept = swept if isinstance(swept, list) else []
     for repo in repos:
         try:
-            drop_ref(repo, f"{LEGACY_PRESENCE_PREFIX}{slug}")
-            if not live:
+            if f"{repo} {slug}" not in swept:
+                for prefix in LEGACY_PRESENCE_PREFIXES:
+                    drop_ref(repo, f"{prefix}{slug}")
+                swept.append(f"{repo} {slug}")
+                try:
+                    swept_file.parent.mkdir(parents=True, exist_ok=True)
+                    swept_file.write_text(json.dumps(swept), encoding="utf-8")
+                except OSError:
+                    pass  # unremembered: the next publish deletes them again, which is harmless
+            if not rows:
                 drop_ref(repo, f"{PRESENCE_PREFIX}{slug}")
                 cleared.append(repo)
                 continue
@@ -705,7 +723,7 @@ def publish(dirs, home=None, now=None, me=None):
             done.append(repo)
         except Exception as e:
             problems.append(f"{repo}: {str(e)[:200]}")
-    return {"ok": not problems, "published": done, "cleared": cleared, "rows": len(rows) if live else 0,
+    return {"ok": not problems, "published": done, "cleared": cleared, "rows": len(rows),
             "problems": problems, "machine": me}
 
 
@@ -720,8 +738,8 @@ def main(argv=None):
     ap.add_argument("--home", help="Claude Code config folder (default ~/.claude or CLAUDE_CONFIG_DIR)")
     ap.add_argument("--window-hours", type=float, default=WINDOW_HOURS)
     ap.add_argument("--publish", action="store_true",
-                    help="write this machine's rows to the project's grindwright presence ref, or delete it when "
-                         "nothing here is live (needs work.remote and gh)")
+                    help="write this machine's rows to the project's askwright presence ref, or delete it when "
+                         "this machine has no rows (needs work.remote and gh)")
     ap.add_argument("--local", action="store_true", help="this machine only; do not read other machines")
     a = ap.parse_args(argv)
     if a.publish:

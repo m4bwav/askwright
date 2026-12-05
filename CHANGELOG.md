@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/favicon.svg, page/project.html, page/dashboard.css, skills/askwright/scripts/ask.py (icon_png), tests/test_ask.py (ShortcutTests), tests/test_page.py (DashboardPageTests)
 - The askwright icon is a teal rounded square holding a stack of three cards, the front one with a question mark. It is the question page's favicon (and `/favicon.ico`), the first step of the project page breadcrumb (a link to all sessions, named "All sessions" for screen readers), and the desktop shortcut's icon: `icon_png` draws the same shapes with the standard library, 4 x 4 samples per pixel.
 
+## 0.52.0
+
+### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
+- because: user request (the project page's sections were unhelpful where they sat; the question sets should be the main view)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
+- The title, description and Needs you banner stay at the top; three tabs start below them. Questions (first) holds the question sets and History; Agents holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. `#agents` or `#tracking` in the address opens that tab; arrow keys move between tabs.
+
 ## 0.51.1
 
 ### C-20261205-2 · 2026-12-05 · Presence stays visible while a session may be running, under askwright's own ref

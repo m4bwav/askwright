@@ -13,7 +13,14 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/agents.py (remote_refs, remote_rows, publish, matching_refs, drop_ref), tests/test_ask.py (AgentsTests), tests/fixtures/fake_gh_refs.py
 `agents.py --publish` now writes this machine's presence to `refs/grindwright/presence/<machine>`, outside `refs/heads`, so the host shows no branch for it and a default fetch does not download it; a machine with no live session deletes that ref instead of writing one, and every publish deletes the machine's old `grind-presence/<machine>` branch. Readers take claims from `refs/grindwright/claims/` (grindwright's new namespace) and presence from `refs/grindwright/presence/`, still read the legacy `grind-claim/` and `grind-presence/` branches, and prefer the namespace when a key is in both. Presence not replaced for over an hour, or with no time, is no longer shown; readers never delete another machine's refs.
 
+## 0.50.3
+
 ## 0.50.2
+
+### C-20261205-1 · 2026-12-05 · Budget counts only read text (0.50.3)
+- because: user request (yellow size rows came from scripts and content that never enter the model's context)
+- files: scripts/budget.py
+- The size budget counts only what an agent reads. The installed-folder KB row is now "readable markdown in skills/, KB" (.md and .txt under skills/, evals and fixtures excluded; green 75, yellow 125, 51 KB today). Raw installed size, tracked repository size and the largest file under skills/ are info rows: printed, never yellow, red only past an accident ceiling (installed 5 MB, repository 20 MB, any file under skills/ 1 MB). No skill content changed.
 
 ### C-20261128-1 · 2026-11-28 · A set posted again no longer keeps its pull request a draft
 - because: user request (a pull request stayed a draft after every answer was applied: the set had been posted twice, and gh-applied cited only the newer post, so the first post's hold was never released)

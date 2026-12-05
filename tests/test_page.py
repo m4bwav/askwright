@@ -473,15 +473,6 @@ class DashboardPageTests(PageCase):
         self.page.goto(self.url + "projects/reel")
         return state
 
-    def test_sets_page_and_empty_state(self):
-        self.serve(sets=30)
-        p = self.page
-        p.wait_for_selector("#sets .pager:has-text('Showing 1-25 of 30')")
-        self.assertEqual(p.locator("#sets .set-card").count(), 25)
-        p.locator("#sets .pager").get_by_role("button", name="Next").click()
-        p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
-        self.assertIn("sets-page=2", p.url)
-
     def test_breadcrumb_starts_with_the_askwright_icon(self):
         self.serve(sets=1)
         p = self.page
@@ -492,6 +483,15 @@ class DashboardPageTests(PageCase):
         self.assertEqual(home.locator("img").get_attribute("src"), "/favicon.svg")
         self.assertTrue(p.evaluate("document.querySelector('nav.crumbs .home img').naturalWidth > 0"))
         self.assertNotIn("All sessions", p.locator("nav.crumbs").inner_text())
+
+    def test_sets_page_and_empty_state(self):
+        self.serve(sets=30)
+        p = self.page
+        p.wait_for_selector("#sets .pager:has-text('Showing 1-25 of 30')")
+        self.assertEqual(p.locator("#sets .set-card").count(), 25)
+        p.locator("#sets .pager").get_by_role("button", name="Next").click()
+        p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
+        self.assertIn("sets-page=2", p.url)
 
     def test_completed_sets_hidden_until_show_completed(self):
         self.serve(sets=2, answered=3)

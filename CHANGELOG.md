@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/index.html, page/app.css, tests/test_page.py (ListenPageTests)
 - The All sessions button leaves the top bar and the More menu. The askwright icon (`/favicon.svg`) right of the project name links to all sessions; screen readers hear "All sessions". Remote pages still hide it.
 
+## 0.52.0
+
+### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
+- because: user request (the project page's sections were unhelpful where they sat; the question sets should be the main view)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
+- The title, description and Needs you banner stay at the top; three tabs start below them. Questions (first) holds the question sets and History; Agents holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. `#agents` or `#tracking` in the address opens that tab; arrow keys move between tabs.
+
 ## 0.51.1
 
 ### C-20261205-2 · 2026-12-05 · Presence stays visible while a session may be running, under askwright's own ref

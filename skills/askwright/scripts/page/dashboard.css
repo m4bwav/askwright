@@ -179,6 +179,8 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 .event .kind { font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #46586e; padding-top: .15em; }
 .event.from-log .what { color: #33475e; }
 @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+/* Project page tabs: each panel starts right under the tab row. */
+#panel-questions > section > h2, #panel-agents .running, #running-h, #panel-tracking .facts { margin-top: 0; }
 @media (prefers-color-scheme: dark) {
   .status { background: #26446b; color: #cfe1ff; }
   .status[data-status=needs-direction] { background: #4a3210; color: #ffd79a; }

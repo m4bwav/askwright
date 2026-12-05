@@ -26,61 +26,72 @@
     <h2 id="attention-h">Needs you</h2>
     <ul id="attention-list"></ul>
   </section>
-  <section id="running" class="running" aria-labelledby="running-h">
-    <h2 id="running-h">Who is running</h2>
-    <p class="meta" id="running-meta">Looking for agent sessions…</p>
-    <div id="running-rows"></div>
-    <details id="idle-trees" hidden><summary>Worktrees with no session seen</summary><ul class="places" id="idle-list"></ul></details>
-  </section>
-  <dl class="facts" id="facts"></dl>
-  <div class="columns">
-    <div>
-      <section aria-labelledby="next-h" id="next" hidden>
-        <h2 id="next-h">Next session</h2>
-        <p class="meta">The newest continue prompt in the project's folders.</p>
-        <p class="prompt-line"><code id="next-path"></code></p>
-        <button id="copy-start" type="button" class="open">Copy start command</button>
-        <details id="other-prompts" hidden><summary>Other prompt files</summary><ul class="places" id="prompt-files"></ul></details>
-      </section>
-      <section aria-labelledby="goals-h">
-        <h2 id="goals-h">Goals</h2>
-        <ul id="goals" class="goals"></ul>
-      </section>
-      <section aria-labelledby="state-h" id="state" hidden>
-        <h2 id="state-h">Current state</h2>
-        <div id="handoffs"></div>
-      </section>
-      <section aria-labelledby="grind-h" id="grind" hidden>
-        <h2 id="grind-h">Grind board</h2>
-        <div id="grind-body"></div>
-      </section>
-      <section aria-labelledby="chains-h" id="chains" hidden>
-        <h2 id="chains-h">Chain runs</h2>
-        <div id="chains-body"></div>
-      </section>
-      <section aria-labelledby="sets-h">
-        <div class="section-head">
-          <h2 id="sets-h">Question sets</h2>
-          <button type="button" id="show-answered" class="eye-toggle" aria-controls="sets" hidden>
-            <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
-            <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            <span class="eye-label">Show Completed</span>
-          </button>
-        </div>
-        <div id="sets" class="sets" tabindex="-1"></div>
-      </section>
-    </div>
-    <div>
-      <section aria-labelledby="where-h" id="where" hidden>
-        <h2 id="where-h">Where it lives</h2>
-        <ul class="places" id="places"></ul>
-      </section>
-      <section aria-labelledby="history-h">
-        <h2 id="history-h">History</h2>
-        <label class="check small"><input id="show-log" type="checkbox" checked> Include the folders' work logs</label>
-        <ol id="timeline" class="timeline"></ol>
-        <button id="more-history" type="button" hidden>Show all</button>
-      </section>
+  <div id="tabs" role="tablist" aria-label="Project">
+    <button type="button" role="tab" id="tab-questions" data-tab="questions" aria-controls="panel-questions" aria-selected="true">Questions</button>
+    <button type="button" role="tab" id="tab-agents" data-tab="agents" aria-controls="panel-agents" aria-selected="false" tabindex="-1">Agents</button>
+    <button type="button" role="tab" id="tab-tracking" data-tab="tracking" aria-controls="panel-tracking" aria-selected="false" tabindex="-1">Tracking</button>
+  </div>
+  <div id="panel-questions" class="columns" role="tabpanel" aria-labelledby="tab-questions">
+    <section aria-labelledby="sets-h">
+      <div class="section-head">
+        <h2 id="sets-h">Question sets</h2>
+        <button type="button" id="show-answered" class="eye-toggle" aria-controls="sets" hidden>
+          <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+          <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span class="eye-label">Show Completed</span>
+        </button>
+      </div>
+      <div id="sets" class="sets" tabindex="-1"></div>
+    </section>
+    <section aria-labelledby="history-h">
+      <h2 id="history-h">History</h2>
+      <label class="check small"><input id="show-log" type="checkbox" checked> Include the folders' work logs</label>
+      <ol id="timeline" class="timeline"></ol>
+      <button id="more-history" type="button" hidden>Show all</button>
+    </section>
+  </div>
+  <div id="panel-agents" role="tabpanel" aria-labelledby="tab-agents" hidden>
+    <section id="running" class="running" aria-labelledby="running-h">
+      <h2 id="running-h">Who is running</h2>
+      <p class="meta" id="running-meta">Looking for agent sessions…</p>
+      <div id="running-rows"></div>
+      <details id="idle-trees" hidden><summary>Worktrees with no session seen</summary><ul class="places" id="idle-list"></ul></details>
+    </section>
+  </div>
+  <div id="panel-tracking" role="tabpanel" aria-labelledby="tab-tracking" hidden>
+    <dl class="facts" id="facts"></dl>
+    <div class="columns">
+      <div>
+        <section aria-labelledby="next-h" id="next" hidden>
+          <h2 id="next-h">Next session</h2>
+          <p class="meta">The newest continue prompt in the project's folders.</p>
+          <p class="prompt-line"><code id="next-path"></code></p>
+          <button id="copy-start" type="button" class="open">Copy start command</button>
+          <details id="other-prompts" hidden><summary>Other prompt files</summary><ul class="places" id="prompt-files"></ul></details>
+        </section>
+        <section aria-labelledby="goals-h">
+          <h2 id="goals-h">Goals</h2>
+          <ul id="goals" class="goals"></ul>
+        </section>
+        <section aria-labelledby="grind-h" id="grind" hidden>
+          <h2 id="grind-h">Grind board</h2>
+          <div id="grind-body"></div>
+        </section>
+        <section aria-labelledby="state-h" id="state" hidden>
+          <h2 id="state-h">Current state</h2>
+          <div id="handoffs"></div>
+        </section>
+        <section aria-labelledby="chains-h" id="chains" hidden>
+          <h2 id="chains-h">Chain runs</h2>
+          <div id="chains-body"></div>
+        </section>
+      </div>
+      <div>
+        <section aria-labelledby="where-h" id="where" hidden>
+          <h2 id="where-h">Where it lives</h2>
+          <ul class="places" id="places"></ul>
+        </section>
+      </div>
     </div>
   </div>
 </main>

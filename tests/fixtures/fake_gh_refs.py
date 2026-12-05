@@ -1,5 +1,5 @@
 """A fake `gh api` for refs and commits, state in FAKE_REFS_STATE (json). Enough for agents.py publish and read.
-Refs are keyed without the leading refs/ (heads/x, grindwright/presence/x); every call is logged in state["calls"]."""
+Refs are keyed without the leading refs/ (heads/x, askwright/presence/x); every call is logged in state["calls"]."""
 import json
 import os
 import sys

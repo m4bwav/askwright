@@ -59,7 +59,14 @@
         <div id="chains-body"></div>
       </section>
       <section aria-labelledby="sets-h">
-        <h2 id="sets-h">Question sets</h2>
+        <div class="section-head">
+          <h2 id="sets-h">Question sets</h2>
+          <button type="button" id="show-answered" class="eye-toggle" aria-controls="sets" hidden>
+            <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+            <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <span class="eye-label">Show Completed</span>
+          </button>
+        </div>
         <div id="sets" class="sets" tabindex="-1"></div>
       </section>
     </div>

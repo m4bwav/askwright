@@ -1,6 +1,7 @@
 "use strict";
 const token = document.querySelector('meta[name="ask-token"]').content;
 const slug = decodeURIComponent(location.pathname.split("/").pop());
+document.querySelector("#crumb-name").textContent = slug;  // the name replaces it once the project loads
 const STATUS = {"active": "Active", "needs-direction": "Needs direction", "paused": "Paused", "done": "Done"};
 const KINDS = {prompt: "Prompt run", note: "Note", status: "Status", direction: "Needs direction", set: "Question set"};
 let project = null;
@@ -166,6 +167,7 @@ function renderSets(p) {
 function render(p) {
   document.title = `askwright | ${p.name}`;
   document.querySelector("#name").textContent = p.name;
+  document.querySelector("#crumb-name").textContent = p.name;
   const status = document.querySelector("#status");
   status.textContent = STATUS[p.status] || p.status;
   status.dataset.status = p.status;
@@ -331,8 +333,11 @@ async function loadAgents() {
 function renderLinks(p) {
   const box = document.querySelector("#plugin-links");
   const links = p.links || {};
+  // Other plugins' pages for this project sit beside the title, never in the breadcrumb, where a bare
+  // "grindwright" link once read as the name of the current project.
   box.replaceChildren(...Object.entries(links).filter(([k]) => k !== "steerwright" || !document.querySelector('a[href="/go/steerwright"]'))
-    .map(([k, href]) => { const a = node("a", k, "chip secondary"); a.href = href; a.title = `${k} page for this project`; return a; }));
+    .map(([k, href]) => { const a = node("a", `Open in ${k}`, "chip secondary"); a.href = href; a.title = `${k} page for this project`; return a; }));
+  document.querySelector("#links-row").hidden = !document.querySelector("#links-row a");
 }
 
 async function load() {

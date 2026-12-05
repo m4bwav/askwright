@@ -75,6 +75,12 @@ a { color: #1d4f8c; }
 .projects li { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #ced7e0; border-radius: 999px; background: #fff; }
 .projects li a { font-weight: 650; }
 .crumbs { font-size: .95rem; }
+.crumbs [aria-current] { font-weight: 650; }
+.title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.title-row h1 { flex: 0 1 auto; min-width: 0; }
+.links { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+a.chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .3rem .9rem; border: .0625rem solid var(--line); border-radius: 999rem; font-size: .9rem; font-weight: 600; text-decoration: none; }
+a.chip:hover { text-decoration: underline; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 16px 0 0; }
 .facts dt { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #46586e; }
 .facts dd { margin: 2px 0 0; font-weight: 650; }

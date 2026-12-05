@@ -518,6 +518,25 @@ class DashboardPageTests(PageCase):
         rem = p.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
         self.assertAlmostEqual(p.evaluate("document.querySelector('main').getBoundingClientRect().width"), 86 * rem, delta=1)
 
+    def test_breadcrumb_ends_with_this_project_and_plugin_links_sit_outside_it(self):
+        # A bare "grindwright" link right after "Projects" read as the name of the current project.
+        self.serve(sets=1, links={"grindwright": "/grind/reel/"})
+        p = self.page
+        p.wait_for_selector("#plugin-links a")
+        crumbs = p.locator("nav.crumbs")
+        self.assertEqual(" ".join(crumbs.inner_text().split()), "All sessions / Projects / Reel")
+        self.assertEqual(crumbs.locator("[aria-current=page]").inner_text(), "Reel")
+        self.assertEqual(crumbs.locator("a").count(), 2)
+        link = p.locator("#links-row a")
+        self.assertEqual(link.inner_text(), "Open in grindwright")
+        self.assertEqual(link.get_attribute("href"), "/grind/reel/")
+        p.goto("about:blank")
+        self.serve(sets=1)
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(p.locator("#plugin-links a").count(), 0)
+        if not p.locator("#links-row a").count():  # steerwright's link, when installed, keeps the row
+            self.assertTrue(p.locator("#links-row").is_hidden())
+
     def test_tabs_keyboard_and_address(self):
         self.serve(sets=1)
         p = self.page

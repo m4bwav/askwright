@@ -13,6 +13,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 - files: skills/askwright/scripts/page/favicon.svg, page/project.html, page/dashboard.css, skills/askwright/scripts/ask.py (icon_png), tests/test_ask.py (ShortcutTests), tests/test_page.py (DashboardPageTests)
 - The askwright icon is a teal rounded square holding a stack of three cards, the front one with a question mark. It is the question page's favicon (and `/favicon.ico`), the first step of the project page breadcrumb (a link to all sessions, named "All sessions" for screen readers), and the desktop shortcut's icon: `icon_png` draws the same shapes with the standard library, 4 x 4 samples per pixel.
 
+## 0.53.0
+
+### C-20261205-3 · 2026-12-05 · Project page lists only question sets with open questions
+- because: user request (completed sets crowded the list; an open/closed eye at the right of the Question sets heading shows or hides them)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests)
+- Sets with no open question are hidden. A button at the right of the Question sets heading, on its line and centred, shows an open eye and "Show Completed", then a closed eye and "Hide Completed"; it is hidden when no set is completed, and the choice survives the 15 s refresh. An unavailable set stays listed, since its open count is unknown. With nothing open, the list says how many completed sets are hidden.
+
 ## 0.52.0
 
 ### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs

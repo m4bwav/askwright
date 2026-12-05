@@ -453,20 +453,22 @@ class DashboardPageTests(PageCase):
         p.wait_for_selector("#stale:visible")
         self.assertIn("ask.py dashboard", p.locator("#stale").inner_text())
 
-    def project(self, sets):
+    def project(self, sets, answered=0, links=None):
+        # `sets` sets with an open question, then `answered` sets with none.
         now = "2026-11-23T10:00:00Z"
         return {"name": "Reel", "slug": "reel", "status": "active", "description": "", "goals": [], "timeline": [],
                 "prompt_files": [], "handoffs": [], "repos": [], "dirs": [], "created": now, "last_worked": now,
-                "first_prompt": None, "last_prompt": None, "prompt_runs": 0, "pending": 0, "answered": 0,
-                "links": {}, "sets": [{"id": "s%d" % i, "title": "Set %d" % i, "pending": 0, "answered": 1,
-                                       "created": now, "last_worked": now} for i in range(sets)]}
+                "first_prompt": None, "last_prompt": None, "prompt_runs": 0, "pending": sets, "answered": answered,
+                "links": links or {}, "sets": [{"id": "s%d" % i, "title": "Set %d" % i, "pending": int(i < sets),
+                                                "answered": 1, "created": now, "last_worked": now}
+                                               for i in range(sets + answered)]}
 
-    def serve(self, fail=None, sets=0):
+    def serve(self, fail=None, sets=0, answered=0, links=None):
         state = {"fail": fail}
         def handler(route):
             if state["fail"]:
                 return route.fulfill(status=500, content_type="application/json", body='{"ok":false,"error":"%s"}' % state["fail"])
-            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "project": self.project(sets)}))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "project": self.project(sets, answered, links)}))
         self.page.route("**/api/project?*", handler)
         self.page.goto(self.url + "projects/reel")
         return state
@@ -490,6 +492,41 @@ class DashboardPageTests(PageCase):
         self.assertEqual(home.locator("img").get_attribute("src"), "/favicon.svg")
         self.assertTrue(p.evaluate("document.querySelector('nav.crumbs .home img').naturalWidth > 0"))
         self.assertNotIn("All sessions", p.locator("nav.crumbs").inner_text())
+
+    def test_completed_sets_hidden_until_show_completed(self):
+        self.serve(sets=2, answered=3)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+        toggle = p.locator("#show-answered")
+        head = p.locator(".section-head h2").bounding_box()
+        box = toggle.bounding_box()
+        self.assertLess(abs((box["y"] + box["height"] / 2) - (head["y"] + head["height"] / 2)), 3)  # one line, centred
+        self.assertGreater(box["x"], head["x"] + head["width"])  # at the right
+        self.assertEqual(toggle.inner_text().strip(), "Show Completed")
+        self.assertTrue(toggle.locator(".eye-open").is_visible())
+        self.assertTrue(toggle.locator(".eye-closed").is_hidden())
+        toggle.click()
+        self.assertEqual(p.locator("#sets .set-card").count(), 5)
+        self.assertEqual(toggle.inner_text().strip(), "Hide Completed")
+        self.assertTrue(toggle.locator(".eye-closed").is_visible())
+        self.assertTrue(toggle.locator(".eye-open").is_hidden())
+        p.wait_for_timeout(16000)  # the 15 s refresh redraws the list and keeps the choice
+        self.assertEqual(p.locator("#sets .set-card").count(), 5)
+        toggle.click()
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+
+    def test_only_completed_sets_says_so_and_none_completed_hides_the_toggle(self):
+        self.serve(answered=2)
+        p = self.page
+        p.wait_for_selector("#sets:has-text('No open questions')")
+        self.assertIn("2 completed sets are hidden", p.locator("#sets").inner_text())
+        p.click("#show-answered")
+        self.assertEqual(p.locator("#sets .set-card").count(), 2)
+        p.goto("about:blank")
+        self.serve(sets=1)
+        p.wait_for_selector("#sets .set-card")
+        self.assertTrue(p.locator("#show-answered").is_hidden())
 
     def test_tabs_keyboard_and_address(self):
         self.serve(sets=1)

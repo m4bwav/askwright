@@ -1,0 +1,36 @@
+# On a push to main that brings change files (changes/*.md), fold them into CHANGELOG.md under the next version,
+# set that version in plugin.json and ask.py, and push it as one commit. Pull requests never edit the version, so
+# they never conflict on it. A push made with GITHUB_TOKEN starts no other workflow, so this cannot loop.
+name: version
+on:
+  push:
+    branches: [main]
+    paths: ["changes/**"]
+permissions:
+  contents: write
+concurrency:
+  group: version
+  cancel-in-progress: false
+jobs:
+  next-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main  # the newest main, so a run queued behind another sees its commit
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: fold changes/ into CHANGELOG.md and set the next version
+        id: bump
+        run: python scripts/bump.py --release >> "$GITHUB_OUTPUT"
+      - name: commit and push to main
+        if: steps.bump.outputs.version != ''
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Version $VERSION"
+          git push origin HEAD:main

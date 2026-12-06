@@ -411,6 +411,7 @@ let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "sess
 if (!location.hash) {
   try { const saved = localStorage.getItem("askwright-tab"); if (TABS.includes(saved)) tab = saved; } catch (e) { /* keep the default */ }
 }
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TABS.includes(h)) showTab(h); });
 function showTab(key, focus) {
   tab = key;
   for (const button of document.querySelectorAll("[data-tab]")) {

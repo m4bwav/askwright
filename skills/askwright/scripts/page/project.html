@@ -8,6 +8,8 @@
 <title>askwright | Project</title>
 <link rel="icon" href="/favicon-project.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/menu.css">
+<script src="/menu.js" defer></script>
 <script src="/time.js" defer></script>
 <script src="/pager.js" defer></script>
 <script src="/project.js" defer></script>
@@ -16,7 +18,7 @@
 <a class="skip" href="#sets">Skip to question sets</a>
 <main class="project-page">
   <header>
-    <nav class="crumbs" aria-label="Breadcrumb"><a class="home" href="/sessions" title="All sessions" aria-label="All sessions"><img src="/favicon.svg" alt=""></a> <span aria-hidden="true">/</span> <a href="/sessions#projects">Projects</a> <span aria-hidden="true">/</span> <span id="crumb-name" aria-current="page"></span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><button type="button" class="menu-btn" id="menu-btn" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button><a class="home" href="/sessions" title="All sessions" aria-label="All sessions"><img src="/favicon.svg" alt=""></a> <span aria-hidden="true">/</span> <a href="/sessions#projects">Projects</a> <span aria-hidden="true">/</span> <span id="crumb-name" aria-current="page"></span></nav>
     <p class="brand">Project <!--STEERWRIGHT--> <span id="plugin-links"></span></p>
     <h1><span id="name">Loading…</span> <span id="status" class="status" hidden></span></h1>
     <p id="description"></p>

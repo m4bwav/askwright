@@ -3768,12 +3768,15 @@ def vscode_cli():
     except OSError:
         return None
     m = re.search(r'"%~dp0\.\.\\([^"%]+?\.exe)"\s+"%~dp0\.\.\\([^"%]+?cli\.js)"', text)
+    if not m:
+        return None
     base = Path(c).resolve().parent.parent
-    if not m or not (base / m.group(1)).is_file() or not (base / m.group(2)).is_file():
+    exe, js = (base.joinpath(*x.split(chr(92))) for x in m.groups())  # the .cmd names them with backslashes
+    if not exe.is_file() or not js.is_file():
         return None
     env.pop("VSCODE_DEV", None)
     env["ELECTRON_RUN_AS_NODE"] = "1"
-    return [str(base / m.group(1)), str(base / m.group(2))], env
+    return [str(exe), str(js)], env
 
 
 def open_in_vscode(d, prompt):

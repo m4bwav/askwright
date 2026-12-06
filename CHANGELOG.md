@@ -6,6 +6,28 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.55.0
+
+### C-20261205-9 · 2026-12-05 · The version is set on merge, from change files
+- because: user request (every pull request bumped the version and wrote at the top of CHANGELOG.md, so each merge put every other open pull request in conflict)
+- files: scripts/bump.py (--release), .github/workflows/version.yml, .github/workflows/tests.yml, changes/README.md, AGENTS.md (Versions), tests/test_bump.py
+- A pull request adds `changes/<name>.md` (`bump: patch|minor|major`, then its CHANGELOG entry) and leaves the version alone. On every push to main the version workflow folds the waiting files into CHANGELOG.md under the next version, sets it in plugin.json and ask.py, and pushes one commit. CI checks the files on every pull request.
+
+### C-20261205-8 · 2026-12-05 · New README banner: the agent keeps working while questions and answers travel
+- because: user request (the old banner did not show what askwright does: keep the agent working in an ongoing conversation instead of blocking on each question; picked from four candidates on an askwright set)
+- files: .github/images/banner.jpg, README.md (banner alt text)
+- The banner shows a robot still building at its workbench while cards with question marks travel along a line to a person reading by a window, and answered cards travel back. Made with Z-Image Turbo at 1536 x 640; the alt text now describes the picture.
+
+### C-20261205-5 · 2026-12-05 · Project page breadcrumb ends with the project's own name
+- because: user request (on the Arvum Electrum page the breadcrumb read "Projects grindwright", as if another project were open)
+- files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, tests/test_page.py (DashboardPageTests)
+- The "grindwright" in the breadcrumb was this project's link to its own grind board (`/grind/<slug>/`), placed right after Projects and unstyled, so on projects with grind state it read as a breadcrumb step naming another project. The breadcrumb is now All sessions / Projects / <name>. The grind board link is gone: the Grind board section already shows the project's board, and the mounted grind page showed grindwright's empty "Grind status" shell with no project name. steerwright's link sits on the Project label line, as on the sessions page.
+
+### C-20261205-7 · 2026-12-05 · Question page: the askwright icon beside the project name links to all sessions
+- because: user request (the link to all sessions belongs beside the project name, not in the top bar's button list)
+- files: skills/askwright/scripts/page/index.html, page/app.css, tests/test_page.py (ListenPageTests)
+- The All sessions button leaves the top bar and the More menu. The askwright icon (`/favicon.svg`) right of the project name links to all sessions; screen readers hear "All sessions". Remote pages still hide it.
+
 ## 0.54.0
 
 ### C-20261205-4 · 2026-12-05 · Wider sessions and project pages; one width for the question page

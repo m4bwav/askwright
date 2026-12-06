@@ -1,4 +1,5 @@
 "use strict";
+// harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05
 const token = document.querySelector('meta[name="ask-token"]').content;
 const slug = decodeURIComponent(location.pathname.split("/").pop());
 document.querySelector("#crumb-name").textContent = slug;  // the name replaces it once the project loads
@@ -169,7 +170,7 @@ function renderSets(p) {
 }
 
 function render(p) {
-  document.title = `askwright | ${p.name}`;
+  askNotify.count(`askwright | ${p.name}`, p.pending || 0);  // "(3) askwright | Name": open questions across its sets
   document.querySelector("#name").textContent = p.name;
   document.querySelector("#crumb-name").textContent = p.name;
   const status = document.querySelector("#status");

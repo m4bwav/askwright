@@ -8,6 +8,7 @@
 <title>askwright | All sessions</title>
 <link rel="icon" href="/favicon-sessions.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/dashboard.css">
+<!-- harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05 -->
 <script src="/time.js" defer></script>
 <script src="/pager.js" defer></script>
 <script src="/dashboard.js" defer></script>
@@ -40,6 +41,7 @@
     <label class="check"><input id="show-all" type="checkbox" disabled> All sessions, including answered</label>
     <label class="check"><input id="show-broken" type="checkbox" disabled> <span>Unavailable sessions (<span id="broken-count">0</span>)</span></label>
     <button id="refresh" type="button" disabled>Refresh</button>
+    <button id="notify" type="button" hidden>Notify me</button>
   </form>
   <p id="stale" role="alert" hidden></p>
   <p id="error" role="alert" hidden></p>

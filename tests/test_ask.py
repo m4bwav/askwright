@@ -2273,7 +2273,8 @@ class ContinueAgentTests(ServerCase):
                                    encoding="utf-8")
         self.running, self.calls, self.reply = [], [], (0, "backgrounded · 2cf188dd\n")
         ask._AGENT_LIST.update(t=0.0, cli=None)
-        for name, fake in (("claude_cli", lambda: "claude-fake"), ("run_claude", self.fake_claude)):
+        for name, fake in (("claude_cli", lambda: "claude-fake"), ("run_claude", self.fake_claude),
+                           ("desktop_installed", lambda: False)):
             p = mock.patch.object(ask, name, fake)
             p.start()
             self.addCleanup(p.stop)
@@ -2456,6 +2457,27 @@ class ContinueAgentTests(ServerCase):
         self.assertLess(cmds.index(["stop", "2cf188dd"]), cmds.index(["rm", "2cf188dd"]))
         self.assertEqual(len(self.bg_calls()), 1)  # opening it in VS Code resumes nothing in the background
 
+    def test_claude_desktop_adopts_other_sessions(self):
+        self.assertNotIn("desktop", self.api("/api/agent")[1])  # no Claude Desktop on this computer
+        launched = []
+        with mock.patch.object(ask, "desktop_installed", lambda: True), \
+                mock.patch.object(ask, "launch_link", lambda link: launched.append(link) or True):
+            self.assertEqual(self.api("/api/agent")[1]["desktop"], SID)
+            self.assertTrue(self.api("/api/agent/desktop", {})[1]["opened"])
+            self.assertEqual(launched, ["claude://resume?session=" + SID])
+            self.vscode_set()
+            st = self.api("/api/agent")[1]
+            self.assertNotIn("desktop", st)  # a VS Code session gets the VS Code button instead
+            self.assertFalse(self.api("/api/agent/desktop", {})[1]["opened"])
+        self.assertEqual(len(launched), 1)
+        with mock.patch.object(ask, "desktop_installed", lambda: True), \
+                mock.patch.object(ask, "launch_link", lambda link: False):
+            data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+            data.pop("agent_app")
+            self.s.write(data)
+            out = self.api("/api/agent/desktop", {})[1]  # nothing to hand it to: the page opens the link
+        self.assertEqual((out["opened"], out["link"]), (False, "claude://resume?session=" + SID))
+
     def test_vscode_cli_runs_code_exe_and_cli_js_not_code_cmd(self):
         base = Path(self.home) / "VS Code"
         (base / "bin").mkdir(parents=True)
@@ -2475,13 +2497,33 @@ class ContinueAgentTests(ServerCase):
 
 
 class ContinueAgentRemoteTests(RemoteCase):
-    def test_remote_people_cannot_see_or_start_the_agent(self):
-        self.assertEqual(self.remote("GET", "/api/agent")[0], 403)
-        self.assertEqual(self.remote("POST", "/api/agent/vscode", {"prompt": "x"})[0], 403)
+    def test_other_remote_people_cannot_see_or_start_the_agent(self):
+        self.assertFalse(self.remote("GET", "/api/set", login=self.FRIEND)[1]["owner"])
+        self.assertEqual(self.remote("GET", "/api/agent", login=self.FRIEND)[0], 403)
         with mock.patch.object(ask, "continue_agent") as cont:
-            self.assertEqual(self.remote("POST", "/api/event", {"type": "done", "continue": True})[0], 200)
+            st = self.remote("POST", "/api/event", {"type": "done", "continue": True}, login=self.FRIEND)[0]
+        self.assertEqual(st, 200)
         cont.assert_not_called()
         self.assertNotIn("continue", ask.load_events(self.s.dir)[-1])
+
+    def test_the_owner_may_continue_the_agent_from_another_device(self):
+        state = {"ok": True, "available": True, "how": "resume", "session": "s", "cwd": "/srv/secret-folder",
+                 "vscode": "s", "desktop": "s", "detail": "All done resumes it in /srv/secret-folder."}
+        self.assertTrue(self.remote("GET", "/api/set")[1]["owner"])
+        with mock.patch.object(ask, "agent_state", lambda d, data: state):
+            st, out = self.remote("GET", "/api/agent")
+        self.assertEqual(st, 200)
+        self.assertTrue(out["available"])
+        self.assertNotIn("secret", json.dumps(out))  # no folders, sessions or open buttons on another device
+        self.assertFalse({"vscode", "desktop", "cwd", "session"} & set(out))
+        with mock.patch.object(ask, "continue_agent", lambda d: dict(state, continued=True)):
+            st, out = self.remote("POST", "/api/event", {"type": "done", "continue": True})
+        self.assertTrue(out["agent"]["continued"])
+        self.assertNotIn("secret", json.dumps(out))
+        ev = ask.load_events(self.s.dir)[-1]
+        self.assertEqual((ev["continue"], ev["by"]), (True, self.OWNER))
+        for path in ("/api/agent/vscode", "/api/agent/desktop"):  # opening an app happens at the computer
+            self.assertEqual(self.remote("POST", path, {"prompt": "x"})[0], 403)
 
 
 class ContinueAgentCliTests(unittest.TestCase):

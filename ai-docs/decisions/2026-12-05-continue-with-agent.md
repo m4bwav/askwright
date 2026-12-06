@@ -9,8 +9,14 @@ cannot be reached, so All done can hand the answers straight back to the session
 - **A session open in a window and not waiting gets a disabled box.** Nothing supported delivers a prompt into a
   running interactive session from a script, and `--bg --resume` on a running session starts a copy, which would
   leave two diverging conversations. The reason tells the person to say "done" in its window or copy the prompt.
-- **Remote people never see or start an agent.** `GET /api/agent` is not in `REMOTE_GET`; a remote All done records
-  no `continue` value.
+- **On another device, only the owner can continue the agent** (the owner's answer, after an explanation of how
+  remote access is checked: Tailscale's login header on requests through the proxy, so "your phone" means any
+  device signed in as you). Built first as "never". `GET /api/agent` answers the owner's login only, with no
+  folder, session or open button; other people's All done records no `continue`. Opening an app stays local.
+- **Claude Desktop gets a button too** (the owner's answer, over the guess of waiting). `claude://resume?session=`
+  has the app adopt the session (its handler logs "importing CLI session"); the link takes no prompt, so the prompt
+  is copied. Shown for any set that is not a VS Code one when the app is installed, since no entrypoint value was
+  confirmed for sessions the app starts itself.
 - **Stale means the session's transcript has not changed for 7 days** (`AGENT_RESUME_DAYS`; the owner's answer:
   after a week other sessions have usually changed the project under it). Built first as 30 days (`PENDING_DAYS`).
 - **askwright restarts only a background session it resumed itself for this set, and only while it is idle.**

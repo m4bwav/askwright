@@ -1152,6 +1152,45 @@ class ContinueAgentPageTests(PageCase):
     def test_no_vscode_link_for_other_sessions(self):
         p = self.finish({"ok": True, "available": True, "how": "resume", "detail": "All done resumes it."})
         self.assertTrue(p.locator("#open-vscode").is_hidden())
+        self.assertTrue(p.locator("#open-desktop").is_hidden())
+        self.assertEqual(self.errors, [])
+
+    def remote_as(self, owner):
+        def flag(route):
+            r = route.fetch()
+            route.fulfill(response=r, body=json.dumps(dict(r.json(), remote=True, owner=owner)))
+        self.page.route("**/api/set", flag)
+
+    def test_remote_owner_gets_the_box_and_others_do_not(self):
+        self.remote_as(True)
+        p = self.finish({"ok": True, "available": True, "how": "resume", "detail": "All done continues the agent on your computer."})
+        self.assertTrue(p.get_by_label("Continue with agent").is_checked())
+        self.assertIn("on your computer", p.locator("#continue-agent-why").inner_text())
+        self.assertEqual(self.errors, [])
+
+    def test_remote_person_who_is_not_the_owner_sees_why_not(self):
+        self.remote_as(False)
+        _, data = ask.load_set(self.dir)
+        ask.write_json_atomic(self.dir / "answers.json", {"askwright": 1, "rev": 1, "answers": {
+            q["id"]: {"choice": "unsure", "rev": 1} for q in data["questions"]}})
+        p = self.open()
+        self.assertTrue(p.locator("#continue-agent").is_disabled())
+        self.assertIn("Only the computer that asked", p.locator("#continue-agent-why").inner_text())
+        self.assertEqual(self.errors, [])
+
+    def test_open_in_claude_desktop_copies_the_prompt(self):
+        opened = []
+        p = mock.patch.object(ask, "open_in_desktop", lambda d: opened.append(d) or {"ok": True, "opened": True})
+        p.start()
+        self.addCleanup(p.stop)
+        p = self.finish({"ok": True, "available": False, "desktop": "c16ce6d2-66d4-4d06-8503-eb755ba28fed",
+                         "detail": "It is open in its window."})
+        self.assertTrue(p.locator("#open-vscode").is_hidden())
+        p.get_by_role("button", name="Open in Claude Desktop").click()
+        p.wait_for_selector("#toast:has-text('Opening the session in Claude Desktop')")
+        self.assertEqual(len(opened), 1)
+        p.get_by_role("button", name="All done").click()
+        p.wait_for_selector(".done-msg:has-text('Press Open in Claude Desktop below')")
         self.assertEqual(self.errors, [])
 
 

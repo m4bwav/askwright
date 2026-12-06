@@ -2600,6 +2600,11 @@ class Handler(BaseHTTPRequestHandler):
         self.by = login
         return True
 
+    def is_owner(self):
+        """A remote request signed in as the owner recorded by `ask.py remote --enable`."""
+        cfg = load_remote() if self.by else None
+        return bool(cfg and self.by == cfg["owner"].casefold())
+
     def rate_ok(self):
         with self.server.lock:
             times = self.server.rate.setdefault(self.by, [])
@@ -2662,7 +2667,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(404, str(e))
             return self.send_bytes(code, body.encode("utf-8"), ctype,
                                    {"Content-Security-Policy": STEER_CSP, "Referrer-Policy": "no-referrer"})
-        if self.by and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")):
+        if self.by and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
+                            or path == "/api/agent" and self.is_owner()):
             return self.fail(403, "not available remotely")
         if path in ("/", "/index.html", "/sessions") or re.fullmatch(r"/projects/[a-z0-9-]+", path):
             name = "dashboard.html" if path == "/sessions" or getattr(self.ctx, "dashboard", False) else "index.html"
@@ -2708,10 +2714,14 @@ class Handler(BaseHTTPRequestHandler):
                 except AskError as e:
                     return self.fail(404, str(e))
             if path == "/api/set" and not getattr(self.ctx, "dashboard", False):
-                return self.send_json(200, page_set(self.ctx, remote=bool(self.by)))
-            if path == "/api/agent" and not getattr(self.ctx, "dashboard", False):  # not in REMOTE_GET: local only
+                out = page_set(self.ctx, remote=bool(self.by))
+                if self.by:
+                    out["owner"] = self.is_owner()  # the owner's own device may continue the agent
+                return self.send_json(200, out)
+            if path == "/api/agent" and not getattr(self.ctx, "dashboard", False):  # remote: the owner only
                 try:
-                    return self.send_json(200, agent_state(*load_set(self.ctx.set_dir)))
+                    st = agent_state(*load_set(self.ctx.set_dir))
+                    return self.send_json(200, remote_agent_state(st) if self.by else st)
                 except AskError as e:
                     return self.fail(400, str(e))
             if path == "/api/ping":
@@ -2807,7 +2817,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(429, "too many requests; wait a minute")
         allowed = ("/api/open", "/api/session-state", "/api/dismiss") if getattr(self.ctx, "dashboard", False) else (
             "/api/open", "/api/session-state", "/api/dismiss", "/api/answer", "/api/event", "/api/attachment",
-            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode")
+            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode", "/api/agent/desktop")
         try:
             n = int(self.headers.get("Content-Length", ""))
         except ValueError:
@@ -2872,6 +2882,11 @@ class Handler(BaseHTTPRequestHandler):
                                                                           write_json_atomic)))
             except (AskError, OSError, subprocess.SubprocessError) as e:
                 return self.fail(400, str(e))
+        if path == "/api/agent/desktop":  # not in REMOTE_POST: local only
+            try:
+                return self.send_json(200, open_in_desktop(self.ctx.set_dir))
+            except AskError as e:
+                return self.fail(400, str(e))
         if path == "/api/agent/vscode":  # not in REMOTE_POST: local only
             try:
                 return self.send_json(200, open_in_vscode(self.ctx.set_dir, payload.get("prompt")))
@@ -2889,15 +2904,20 @@ class Handler(BaseHTTPRequestHandler):
                 ev["q"] = payload["q"][:64]
             if self.by:
                 ev["by"] = self.by
-            elif ev["type"] == "done" and isinstance(payload.get("continue"), bool):
-                ev["continue"] = payload["continue"]  # a remote person's All done never starts an agent
+            if ev["type"] == "done" and isinstance(payload.get("continue"), bool) and (not self.by or self.is_owner()):
+                ev["continue"] = payload["continue"]  # of the remote people, only the owner's All done starts one
             with self.ctx.lock:
                 append_event(self.ctx.set_dir, ev)
             if ev.get("continue"):
                 try:
-                    return self.send_json(200, {"ok": True, "agent": continue_agent(self.ctx.set_dir)})
+                    a = continue_agent(self.ctx.set_dir)
                 except AskError as e:
-                    return self.send_json(200, {"ok": True, "agent": {"continued": False, "detail": str(e)}})
+                    a = {"continued": False, "detail": str(e)}
+                if self.by:  # the other device learns whether it worked, not this computer's folders
+                    a = {"continued": a.get("continued"), "how": a.get("how"), "detail": (
+                        "The agent is continuing on your computer." if a.get("continued")
+                        else "The agent did not continue; continue it at the computer.")}
+                return self.send_json(200, {"ok": True, "agent": a})
             return self.send_json(200, {"ok": True})
         self.fail(404, "not found")
 
@@ -3575,6 +3595,7 @@ AGENT_APPS = ("vscode",)
 AGENT_RESUME_DAYS = 7  # owner's ruling: after a week other sessions have usually changed the project under it
 VSCODE_LINK = "vscode://anthropic.claude-code/open?session={session}&prompt={prompt}"
 VSCODE_FOCUS_SECONDS = 2
+DESKTOP_LINK = "claude://resume?session={session}"
 _AGENT_LIST = {"t": 0.0, "cli": None, "rows": None, "error": None}
 
 
@@ -3708,6 +3729,8 @@ def agent_state(d, data):
     fresh = bool(t) and time.time() - t.stat().st_mtime <= AGENT_RESUME_DAYS * 86400
     if fresh and data.get("agent_app") == "vscode":
         link["vscode"] = sid
+    elif fresh and desktop_installed():
+        link["desktop"] = sid  # Claude Desktop can adopt any terminal session; its own sessions do not say so
     if live_waiters(d):
         return dict({"ok": True, "available": True, "how": "waiting",
                      "detail": "The agent is waiting for these answers and continues when you press All done."},
@@ -3779,6 +3802,63 @@ def vscode_cli():
     env.pop("VSCODE_DEV", None)
     env["ELECTRON_RUN_AS_NODE"] = "1"
     return [str(exe), str(js)], env
+
+
+def desktop_installed():
+    """Whether Claude Desktop, which handles claude:// links, is on this computer."""
+    if os.name == "nt":
+        try:
+            import winreg
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\claude\shell\open\command"))
+            return True
+        except OSError:
+            return False
+    if sys.platform == "darwin":
+        return any(p.is_dir() for p in (Path("/Applications/Claude.app"), Path.home() / "Applications" / "Claude.app"))
+    return False
+
+
+def open_in_desktop(d):
+    """The page's Open in Claude Desktop button: claude://resume?session=<id> has the app adopt the session. The
+    link carries no prompt, so the page copies it for the person to paste."""
+    d, data = load_set(d)
+    st = agent_state(d, data)
+    sid = st.get("desktop")
+    if not sid:
+        return {"ok": True, "opened": False, "detail": "This set's agent session cannot be opened in Claude Desktop."}
+    link = DESKTOP_LINK.format(session=sid)
+    try:
+        if st.get("restart"):  # askwright's own background session: free it before the app takes it over
+            release_background(claude_cli(), st)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {"ok": True, "opened": True} if launch_link(link) else {"ok": True, "opened": False, "link": link}
+
+
+def launch_link(link):
+    """Hands a link to the app registered for it, without a shell command line. False where that is not possible
+    (the page then opens the link itself)."""
+    try:
+        if os.name == "nt":
+            os.startfile(link)  # the registered handler, through the Windows shell: no cmd.exe command line
+        elif sys.platform == "darwin":
+            subprocess.run(["open", link], stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True,
+                           creationflags=0)  # macOS only: no console to hide
+        else:
+            return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def remote_agent_state(st):
+    """What the owner's other device may see of the agent: whether All done continues it, and nothing that names
+    this computer's folders or sessions."""
+    if st.get("available"):
+        return {"ok": True, "available": True, "how": st.get("how"),
+                "detail": "All done continues the agent on your computer."}
+    return {"ok": True, "available": False,
+            "detail": "The agent cannot be continued from here right now; continue it at the computer."}
 
 
 def open_in_vscode(d, prompt):

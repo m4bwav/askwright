@@ -275,8 +275,10 @@ unanswered ones, with state `unanswered`. `ask.py status <set>` lists `answered`
 
 ## Continue with agent
 
-The finish screen has a "Continue with agent" box above "All done". The page asks `GET /api/agent` (local only;
-a remote person never sees or starts an agent). The box is ticked when one of these holds, and unticked and disabled
+The finish screen has a "Continue with agent" box above "All done". The page asks `GET /api/agent`. On another
+device only the owner gets an answer (the login `ask.py remote --enable` recorded; `/api/set` says `owner: true`),
+and it carries only whether All done continues the agent, never a folder, session or open button; anyone else on
+the set's list sees the box disabled, and their All done records no `continue`. The box is ticked when one of these holds, and unticked and disabled
 with the reason otherwise:
 
 - An `ask.py status --wait-done` is running for the set (it leaves `wake/waiter-<pid>.json` while it waits): the
@@ -308,3 +310,9 @@ itself, so cmd.exe never reads the link. Without VS Code's command line (`ASKWRI
 it returns the link and the page opens it. A session whose tab is already open is only brought to the front, so
 the button also copies the prompt. A background session askwright holds is first stopped and taken off the
 background list, so VS Code does not open a copy.
+
+Any other set with a session active in the last 7 days gets an "Open in Claude Desktop" button instead, when Claude
+Desktop is installed (the `claude://` link handler is registered on Windows, or `Claude.app` is on macOS).
+`POST /api/agent/desktop` (local only) hands `claude://resume?session=<id>` to the app through the system (no shell
+command line), which adopts the session. That link carries no prompt, so the button copies the prompt for the person
+to paste. Elsewhere, the page opens the link itself.

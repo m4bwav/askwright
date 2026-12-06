@@ -184,6 +184,7 @@
       pl.href = "/projects/" + encodeURIComponent(S.project.slug || "");
     }
     S.remote = !!d.remote;
+    S.owner = !!d.owner;  // on another device: signed in as the owner, who may continue the agent
     if (d.remote) {
       if (S.project) { pl.removeAttribute("href"); pl.title = ""; }
       document.querySelectorAll('a[href="/sessions"]').forEach((a) => { a.hidden = true; });
@@ -470,6 +471,21 @@
       toast(r.opened || r.link ? (copied ? "Opening the session in VS Code. The prompt is on your clipboard too: if its tab was already open, paste it there."
         : "Opening the session in VS Code.") : r.detail, !(r.opened || r.link));
     } catch (err) { toast("Could not open VS Code: " + err.message + ".", true); }
+    btn.disabled = false;
+  }
+
+  // Claude Desktop adopts a terminal session from claude://resume?session=<id>; the link carries no prompt, so the
+  // prompt goes on the clipboard for the person to paste.
+  async function openInDesktop(e) {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const copied = await copyText(promptText());
+    try {
+      const r = await api("/api/agent/desktop", post({}));
+      if (!r.opened && r.link) window.location.href = r.link;
+      toast(r.opened || r.link ? (copied ? "Opening the session in Claude Desktop. The prompt is on your clipboard: paste it there."
+        : "Opening the session in Claude Desktop.") : r.detail, !(r.opened || r.link));
+    } catch (err) { toast("Could not open Claude Desktop: " + err.message + ".", true); }
     btn.disabled = false;
   }
 
@@ -1741,11 +1757,14 @@
     if (S.study) return renderStudyFinish(list, counts, msg);
     const vscode = h("button", { type: "button", class: "btn", id: "open-vscode", hidden: true, text: "Open in VS Code",
       onclick: openInVSCode });
-    const agent = agentChoice((st) => { vscode.hidden = !st.vscode; });
+    const desktop = h("button", { type: "button", class: "btn", id: "open-desktop", hidden: true, text: "Open in Claude Desktop",
+      onclick: openInDesktop });
+    const agent = agentChoice((st) => { vscode.hidden = !st.vscode; desktop.hidden = !st.desktop; });
     let yourself = "";
     const finish = (type) => async (e) => {
-      yourself = vscode.hidden ? "Copy the prompt below to continue the agent yourself"
-        : "Press Open in VS Code below, or copy the prompt, to continue the agent yourself";
+      const app = !vscode.hidden ? "Open in VS Code" : !desktop.hidden ? "Open in Claude Desktop" : "";
+      yourself = S.remote ? "Continue the agent at the computer" : app ? "Press " + app + " below, or copy the prompt, to continue the agent yourself"
+        : "Copy the prompt below to continue the agent yourself";
       await flush();
       const btn = e && e.currentTarget;
       const go = type === "done" && agent.wanted();
@@ -1759,7 +1778,7 @@
         else if (a && a.continued) msg.textContent = "Thank you. Your answers are saved. " + (a.how === "waiting"
           ? "The waiting agent picks them up now." : a.detail) + " You can close this tab.";
         else if (a) msg.textContent = "Your answers are saved, but the agent did not continue. " + a.detail + " " + yourself.replace("the agent", "it") + ".";
-        else if (body.continue === false || !vscode.hidden) msg.textContent = "Thank you. Your answers are saved. " + yourself + ".";
+        else if (body.continue === false || app) msg.textContent = "Thank you. Your answers are saved. " + yourself + ".";
         else msg.textContent = "Thank you. Your answers are saved; the agent can read them now. You can close this tab.";
       } catch (err) { showBanner("Could not record that: " + err.message + "."); }
       if (btn) btn.disabled = false;
@@ -1781,7 +1800,7 @@
         h("p", { text: "Copy a prompt that tells your agent to read these answers, act on them and carry on with the work the questions were for. Paste it into the agent's chat." }),
         h("div", { class: "finish-actions" },
           h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt }),
-          vscode)),
+          vscode, desktop)),
       S.github ? ghBox() : null));
   }
 
@@ -1789,11 +1808,11 @@
   // All done); unticked and disabled, with the reason, when it cannot. Unticking means the person continues it.
   function agentChoice(found) {
     const box = h("input", { type: "checkbox", id: "continue-agent", disabled: true, "aria-describedby": "continue-agent-why" });
-    const why = h("p", { class: "hint", id: "continue-agent-why", text: S.remote
+    const why = h("p", { class: "hint", id: "continue-agent-why", text: S.remote && !S.owner
       ? "Only the computer that asked can continue the agent; tell it you are done instead."
       : "Looking for the agent that asked…" });
     const row = h("div", { class: "agent-choice" }, h("label", null, box, " Continue with agent"), why);
-    if (!S.remote) {
+    if (!S.remote || S.owner) {
       api("/api/agent").then((r) => {
         found(r);
         box.disabled = !r.available;

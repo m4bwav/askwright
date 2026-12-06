@@ -156,9 +156,7 @@ const completed = r => !r.error && !(r.pending > 0);
 
 function renderSets(p) {
   const done = p.sets.filter(completed).length;
-  // Most recently worked on first, then kept in the order this tab showed it, so answering a set does not move it.
-  const sets = askKeepOrder("project:" + p.slug, p.sets, r => r.id);
-  const rows = showCompleted ? sets : sets.filter(r => !completed(r));
+  const rows = showCompleted ? p.sets : p.sets.filter(r => !completed(r));
   const toggle = document.querySelector("#show-answered");
   toggle.hidden = !done;
   toggle.querySelector(".eye-label").textContent = showCompleted ? "Hide Completed" : "Show Completed";

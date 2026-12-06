@@ -9,8 +9,8 @@
   const main = $("#main");
   const STATE_TEXT = { unanswered: "Not answered", answered: "Answered", unsure: "Not sure", note_only: "Note only, needs a choice" };
   const S = {
-    set: null, questions: [], answers: {}, view: "question", current: null, history: [],
-    showAnswered: false, editing: {}, dirty: new Set(), timers: {}, sig: "", leftPrompt: null,
+    set: null, questions: [], answers: {}, view: "question", current: null,
+    skipAnswered: false, editing: {}, dirty: new Set(), timers: {}, sig: "", leftPrompt: null,
     lookTimes: [], lookIdx: -1, keyInputs: [], tcOffer: null, firstLoad: true, serverTime: null,
     mediaIndex: {}, backgroundOpen: {}, tabOpen: {}, tabOff: false, refs: [], tabs: [],
     study: false, studyInfo: null, review: null, studySig: "", missedOnly: false,
@@ -86,7 +86,6 @@
     return picked.some((p) => want.includes(p)) ? "shown" : "not_applicable";
   }
   const shown = () => S.questions.filter((q) => isOpen(q) && vis(q) === "shown");
-  const inLine = (q) => !done(q) || q.id === S.current || S.showAnswered;
   const draft = (qid) => (S.answers[qid] = S.answers[qid] || {});
 
   // Close a question without a pick; unlike "Not sure" it counts as answered.
@@ -332,36 +331,36 @@
   }
 
   // ------------------------------------------------------------ navigation
-  function goTo(qid, push = true) {
-    if (push && S.view === "question" && S.current && S.current !== qid) S.history.push(S.current);
-    if (push && S.view !== "question" && S.current) S.history.push(S.current);
+  // The set is a list: Next and Back step through the shown questions in the set's own order, answered ones included
+  // (they open read-only), so going back and forth is predictable. Skip answered passes over them both ways.
+  function goTo(qid) {
     S.current = qid;
     S.view = "question";
     const q = byId(qid);
     S.editing[qid] = !done(q);
     render(true);
   }
+  const stop = (q) => q.id !== S.current && (!S.skipAnswered || !done(q));
   function nextQ() {
     const list = shown();
     const i = list.findIndex((q) => q.id === S.current);
-    const after = list.slice(i + 1).concat(list.slice(0, Math.max(i, 0)));
-    return after.find((q) => q.id !== S.current && (S.showAnswered || !done(q))) || null;
+    if (i < 0) return list.find((q) => !done(q)) || null;  // the current question went away: the first one left
+    return list.slice(i + 1).find(stop) || null;
+  }
+  function prevQ() {
+    const list = shown();
+    const i = list.findIndex((q) => q.id === S.current);
+    return i > 0 ? list.slice(0, i).reverse().find(stop) || null : null;
   }
   function goNext() {
     const n = nextQ();
     if (n) goTo(n.id);
-    else { if (S.current) S.history.push(S.current); S.view = "finish"; render(true); }
+    else { S.view = "finish"; render(true); }
   }
   function goBack() {
-    while (S.history.length) {
-      const id = S.history.pop();
-      const q = byId(id);
-      if (q && isOpen(q) && vis(q) === "shown" && id !== S.current) return goTo(id, false);
-    }
-    if (S.view !== "question" && S.current) return goTo(S.current, false);
-    const list = shown();
-    const i = list.findIndex((q) => q.id === S.current);
-    if (i > 0) goTo(list[i - 1].id, false);
+    if (S.view !== "question" && S.current) return goTo(S.current);
+    const p = prevQ();
+    if (p) goTo(p.id);
   }
   // Leaving a question with a note but no pick asks once; going on stores it as note_only, never as a choice.
   async function leave(then) {
@@ -526,11 +525,11 @@
     $("#track-fill").style.width = (list.length ? Math.round((answered / list.length) * 100) : 0) + "%";
     const ba = $("#btn-answered");
     ba.hidden = answered === 0;
-    ba.textContent = (S.showAnswered ? "Hide answered (" : "Show answered (") + answered + ")";
-    ba.setAttribute("aria-pressed", String(S.showAnswered));
+    ba.textContent = "Skip answered (" + answered + ")";
+    ba.setAttribute("aria-pressed", String(S.skipAnswered));
     const back = $("#btn-back");
     const next = $("#btn-next");
-    back.disabled = S.view === "question" && !S.history.length && i <= 0;
+    back.disabled = S.view === "question" && !prevQ();
     if (S.view === "question") {
       const n = nextQ();
       next.textContent = n ? "Next: " + n.title : "Check answers";
@@ -1755,7 +1754,7 @@
     main.replaceChildren(h("h1", { tabindex: "-1", text: "All questions" }),
       h("p", { text: "Pick any question to go to it. Answered questions open read-only until you press Change." }),
       h("ol", { class: "tasks" }, rows),
-      h("button", { type: "button", class: "btn", text: "Back to the question", onclick: () => (S.current ? goTo(S.current, false) : goNext()) }));
+      h("button", { type: "button", class: "btn", text: "Back to the question", onclick: () => (S.current ? goTo(S.current) : goNext()) }));
   }
   function renderFinish() {
     const list = shown();
@@ -1911,7 +1910,7 @@
       again.disabled = true;
       try {
         await api("/api/retake", post({}));
-        S.answers = {}; S.dirty.clear(); S.editing = {}; S.history = []; S.current = null; S.firstLoad = true; S.review = null;
+        S.answers = {}; S.dirty.clear(); S.editing = {}; S.current = null; S.firstLoad = true; S.review = null;
         await load();
         render(true);
       } catch (e) { again.disabled = false; showBanner("Could not start a new try: " + e.message + "."); }
@@ -1959,7 +1958,7 @@
   });
   $("#btn-back").addEventListener("click", () => leave(goBack));
   $("#btn-overview").addEventListener("click", () => leave(() => { S.view = "overview"; render(true); }));
-  $("#btn-answered").addEventListener("click", () => { S.showAnswered = !S.showAnswered; topbar(); if (S.view === "overview") render(false); });
+  $("#btn-answered").addEventListener("click", () => { S.skipAnswered = !S.skipAnswered; topbar(); if (S.view === "overview") render(false); });
   $("#btn-keys").addEventListener("click", () => $("#keys").showModal());
   $("#btn-copy").addEventListener("click", () => { $("#more").open = false; copyPrompt(); });
   askNotify.control($("#btn-notify"), (text) => toast(text, true));

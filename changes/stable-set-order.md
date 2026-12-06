@@ -1,6 +1,7 @@
 bump: minor
 
-### C-20261206-6 · 2026-12-06 · Set lists keep the order you saw
-- because: user request ("when you go back it doesn't go in the same order")
-- files: skills/askwright/scripts/page/pager.js, skills/askwright/scripts/page/dashboard.js, skills/askwright/scripts/page/project.js, tests/test_page.py
-- The All sessions table and a project's question sets keep the order the tab first showed them, so answering a set no longer moves it to the top when you come back or the list refreshes. New sets go where the sort puts them among the ones already shown; pressing a column header sorts afresh, and a new tab starts from the sort. Remembered per tab in sessionStorage (`askKeepOrder` in pager.js).
+### C-20261206-6 · 2026-12-06 · Next and Back follow the set's order
+- because: user request ("the order of the questions in a set being treated like a set instead of a list")
+- files: skills/askwright/scripts/page/app.js, skills/askwright/scripts/page/index.html, README.md, tests/test_page.py
+- A set is now a list: Next and Back step through the shown questions in the set's own order, answered ones included (read-only until Change), and Next on the last one opens Check your answers. Before, Next skipped answered questions and wrapped round to earlier ones while Back retraced the visit history, so going back and forth gave a different order each time.
+- The Show answered chip becomes Skip answered (off by default): Next and Back then pass over answered questions, still in order and without wrapping.

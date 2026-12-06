@@ -12,7 +12,8 @@ every question page is as good as the best one, instead of whatever the agent im
 ## What you get on the page
 
 - One question per screen: the project, the question, why it matters and what to look or listen for, with
-  "Play from 6.0 s" buttons for times. Answered questions leave the line; it ends on a check-your-answers screen.
+  "Play from 6.0 s" buttons for times. Next and Back step through the questions in the set's order, answered ones included (read-only until
+  Change; Skip answered passes over them); it ends on a check-your-answers screen.
 - Video, audio and images, side-by-side takes shown as "Left" and "Right" until you pick, galleries for image-heavy
   questions, a listen bench for voices and sounds. Click a picture or a Pick button to choose.
 - The agent's guess under the options (an unsure one waits behind "Show my guess"); nothing is pre-selected.

@@ -2807,6 +2807,27 @@ class SweepTests(unittest.TestCase):
         data["continue_prompt"] = "Run the chain."
         self.assertTrue(ask.continue_prompt(s.dir, data).startswith("Run the chain.\nThis set is posted on GitHub"))
 
+    def test_later_round_counts_only_sets_of_the_same_project(self):
+        # A shared ask folder held sets of many projects; any newer one put an untouched set in the check pile.
+        s = self.make({"music": {"choice": "tone"}}, days=3)
+
+        def beside(name, project):
+            x = s.tmp / name
+            x.mkdir()
+            data = json.loads((s.dir / "questions.json").read_text(encoding="utf-8"))
+            data["project"] = project
+            (x / "questions.json").write_text(json.dumps(data), encoding="utf-8")
+            (x / "answers.json").write_text(json.dumps({"askwright": 1, "rev": 1, "answers": {}}), encoding="utf-8")
+
+        beside("other-project", "Another project")
+        out = self.sweep()
+        self.assertEqual(out["counts"]["todo"], 1, out)
+        beside("next-round", ask.project_of(ask.load_set(s.dir)[1])["name"])
+        ev = self.sweep()["check"][0]["evidence"]
+        self.assertEqual([e["kind"] for e in ev], ["later_round"])
+        self.assertIn("next-round", ev[0]["detail"])
+        self.assertNotIn("other-project", ev[0]["detail"])
+
     def test_set_with_no_project_groups_under_no_project(self):
         s = self.make({"music": {"choice": "tone"}}, mutate=lambda d: d.pop("project", None))
         out = Path(self.home) / "p.md"

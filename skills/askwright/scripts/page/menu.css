@@ -5,7 +5,7 @@
   color: var(--m-fg); cursor: pointer; vertical-align: middle; }
 .menu-btn:hover { background: var(--m-hover); }
 .menu-btn svg { width: 1.3rem; height: 1.3rem; }
-.project-row .menu-btn { width: 2.25rem; height: 2.25rem; margin-right: .1rem; } /* keep the question header its old height */
+.project-row .menu-btn { width: 2.25rem; height: 2.25rem; margin: -.25rem .1rem -.25rem 0; } /* keep the question header its old height */
 .menu-btn:focus-visible, .side-menu a:focus-visible, .side-menu button:focus-visible { outline: 3px solid #b85400; outline-offset: 2px; }
 .side-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1000; }
 .side-menu { --m-bg: #fbfdfd; --m-fg: #1d2525; --m-muted: #566262; --m-line: #d5dede; --m-hover: #e6f0f0; --m-accent: #1a7070;

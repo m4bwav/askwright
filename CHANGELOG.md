@@ -6,6 +6,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.61.5
+
+### C-20261206-6 · 2026-12-06 · Menu close button clears the divider
+- because: user request
+- files: skills/askwright/scripts/page/menu.css
+- The drawer header gets vertical padding and the close button shrinks to 32 px, so its hover box no longer touches the line under it.
+
 ## 0.61.4
 
 ### C-20261206-5 · 2026-12-06 · Menu follows the page palette; tidier question-page button

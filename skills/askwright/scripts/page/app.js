@@ -495,6 +495,28 @@
     btn.disabled = false;
   }
 
+  // Open in Claude CLI: the server starts `claude --resume <id>` in a new terminal window with the prompt as its first
+  // message. The session then runs, so the box is unticked: All done would only find it busy. Where no terminal can
+  // be started, the toast gives the command, and the prompt is on the clipboard to paste.
+  async function openInTerminal(e, agent) {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const text = promptText();
+    const copied = await copyText(text);
+    try {
+      const r = await api("/api/agent/terminal", post({ prompt: text }));
+      if (r.opened) {
+        agent.box.checked = false;
+        agent.box.disabled = true;
+        toast("Opening the session in Claude Code's CLI in a new terminal window, with the prompt as its first message.");
+      } else if (r.command) {
+        toast("No terminal window could be started here. Run " + r.command + " in a terminal"
+          + (copied ? " and paste the prompt from your clipboard." : "."), true);
+      } else toast(r.detail, true);
+    } catch (err) { toast("Could not open a terminal: " + err.message + ".", true); }
+    btn.disabled = false;
+  }
+
   // ------------------------------------------------------------ render
   // "(3) Title · askwright": the questions still waiting for an answer, so a background tab shows them.
   function tabTitle() {
@@ -1771,10 +1793,13 @@
       onclick: openInVSCode });
     const desktop = h("button", { type: "button", class: "btn", id: "open-desktop", hidden: true, text: "Open in Claude Desktop",
       onclick: openInDesktop });
-    const agent = agentChoice((st) => { vscode.hidden = !st.vscode; desktop.hidden = !st.desktop; });
+    const terminal = h("button", { type: "button", class: "btn", id: "open-terminal", hidden: true, text: "Open in Claude CLI",
+      onclick: (e) => openInTerminal(e, agent) });
+    const agent = agentChoice((st) => { vscode.hidden = !st.vscode; desktop.hidden = !st.desktop; terminal.hidden = !st.terminal; });
     let yourself = "";
     const finish = (type) => async (e) => {
-      const app = !vscode.hidden ? "Open in VS Code" : !desktop.hidden ? "Open in Claude Desktop" : "";
+      const app = !vscode.hidden ? "Open in VS Code" : !desktop.hidden ? "Open in Claude Desktop"
+        : !terminal.hidden ? "Open in Claude CLI" : "";
       yourself = S.remote ? "Continue the agent at the computer" : app ? "Press " + app + " below, or copy the prompt, to continue the agent yourself"
         : "Copy the prompt below to continue the agent yourself";
       await flush();
@@ -1812,7 +1837,7 @@
         h("p", { text: "Copy a prompt that tells your agent to read these answers, act on them and carry on with the work the questions were for. Paste it into the agent's chat." }),
         h("div", { class: "finish-actions" },
           h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt }),
-          vscode, desktop)),
+          vscode, desktop, terminal)),
       S.github ? ghBox() : null));
   }
 

@@ -2559,6 +2559,43 @@ class ContinueAgentTests(ServerCase):
             out = self.api("/api/agent/desktop", {})[1]  # nothing to hand it to: the page opens the link
         self.assertEqual((out["opened"], out["link"]), (False, "claude://resume?session=" + SID))
 
+    def test_open_in_terminal_resumes_the_session_in_a_window_of_its_own(self):
+        self.assertEqual(self.api("/api/agent")[1]["terminal"], SID)
+        started = []
+        with mock.patch.object(ask, "launch_terminal", lambda *a: started.append(a) or True):
+            out = self.api("/api/agent/terminal", {"prompt": "Read the answers & go"})[1]
+        self.assertTrue(out["opened"])
+        self.assertEqual(started[0][1:4], (SID, str(self.work), "Read the answers & go"))
+        self.assertEqual(ask.load_events(self.s.dir)[-1]["how"], "terminal")
+        with mock.patch.object(ask, "launch_terminal", lambda *a: False):  # nowhere to start one: the command
+            out = self.api("/api/agent/terminal", {})[1]
+        self.assertFalse(out["opened"])
+        self.assertIn("claude --resume " + SID, out["command"])
+        self.running = [{"sessionId": SID, "kind": "interactive", "status": "idle", "name": "t", "pid": 7}]
+        ask._AGENT_LIST.update(t=0.0)
+        self.assertNotIn("terminal", self.api("/api/agent")[1])  # running already: a terminal would open a copy
+        with mock.patch.object(ask, "launch_terminal", lambda *a: started.append(a) or True):
+            self.assertFalse(self.api("/api/agent/terminal", {"prompt": "x"})[1]["opened"])
+        self.assertEqual(len(started), 1)
+
+    def test_launch_terminal_per_system(self):
+        folder = Path(self.s.dir) / "wake"
+        with mock.patch.object(ask.subprocess, "Popen") as popen:
+            self.assertTrue(ask.launch_terminal("claude.exe", SID, str(self.work), "a\nb", folder, "win32"))
+            self.assertEqual(popen.call_args.args[0], ["claude.exe", "--resume", SID, "a\nb"])
+            self.assertEqual(popen.call_args.kwargs["creationflags"], 0x10)
+            self.assertNotIn("CLAUDE_CODE_SESSION_ID", popen.call_args.kwargs["env"])
+            ask.launch_terminal("claude.cmd", SID, str(self.work), "a\n b", folder, "win32")
+            self.assertEqual(popen.call_args.args[0][-1], "a b")  # cmd.exe ends an argument at a line break
+            self.assertTrue(ask.launch_terminal("/bin/claude", SID, "/w x", "it's $HOME", folder, "darwin"))
+            self.assertEqual(popen.call_args.args[0][:3], ["open", "-a", "Terminal"])
+            script = (folder / "terminal-resume.command").read_text(encoding="utf-8")
+            self.assertIn("cd '/w x' || exit 1", script)
+            self.assertIn(f'--resume {SID} "$p"', script)
+            self.assertEqual((folder / "terminal-prompt.txt").read_text(encoding="utf-8"), "it's $HOME")
+            with mock.patch.object(ask.shutil, "which", lambda name: None):
+                self.assertFalse(ask.launch_terminal("/bin/claude", SID, "/w", "x", folder, "linux"))
+
     def test_vscode_cli_runs_code_exe_and_cli_js_not_code_cmd(self):
         base = Path(self.home) / "VS Code"
         (base / "bin").mkdir(parents=True)
@@ -2603,7 +2640,7 @@ class ContinueAgentRemoteTests(RemoteCase):
         self.assertNotIn("secret", json.dumps(out))
         ev = ask.load_events(self.s.dir)[-1]
         self.assertEqual((ev["continue"], ev["by"]), (True, self.OWNER))
-        for path in ("/api/agent/vscode", "/api/agent/desktop"):  # opening an app happens at the computer
+        for path in ("/api/agent/vscode", "/api/agent/desktop", "/api/agent/terminal"):  # at the computer only
             self.assertEqual(self.remote("POST", path, {"prompt": "x"})[0], 403)
 
 

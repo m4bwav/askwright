@@ -21,6 +21,7 @@ import os
 import random
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import socket
@@ -2849,7 +2850,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(429, "too many requests; wait a minute")
         allowed = ("/api/open", "/api/session-state", "/api/dismiss") if getattr(self.ctx, "dashboard", False) else (
             "/api/open", "/api/session-state", "/api/dismiss", "/api/answer", "/api/event", "/api/attachment",
-            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode", "/api/agent/desktop")
+            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode", "/api/agent/desktop",
+            "/api/agent/terminal")
         try:
             n = int(self.headers.get("Content-Length", ""))
         except ValueError:
@@ -2913,6 +2915,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, gh_call(lambda g: g.reply(self.ctx.set_dir, load_set, read_answers,
                                                                           write_json_atomic)))
             except (AskError, OSError, subprocess.SubprocessError) as e:
+                return self.fail(400, str(e))
+        if path == "/api/agent/terminal":  # not in REMOTE_POST: local only
+            try:
+                return self.send_json(200, open_in_terminal(self.ctx.set_dir, payload.get("prompt")))
+            except AskError as e:
                 return self.fail(400, str(e))
         if path == "/api/agent/desktop":  # not in REMOTE_POST: local only
             try:
@@ -3792,6 +3799,7 @@ def agent_state(d, data):
     if not isinstance(cwd, str) or not Path(cwd).is_dir():
         return off("The agent's working folder no longer exists.")
     name = name or agents_module().transcript_facts(t).get("title") or sid[:8]
+    link["terminal"] = sid  # nothing runs it now, so a terminal window can resume it without making a copy
     return dict({"ok": True, "available": True, "how": "resume", "session": sid, "cwd": cwd, "name": name,
                  "restart": restart,
                  "detail": f'All done resumes the agent\'s session "{name}" in the background, in {cwd}.'}, **link)
@@ -3865,6 +3873,64 @@ def open_in_desktop(d):
     except (OSError, subprocess.SubprocessError):
         pass
     return {"ok": True, "opened": True} if launch_link(link) else {"ok": True, "opened": False, "link": link}
+
+
+def open_in_terminal(d, prompt):
+    """The page's Open in Claude CLI button: Claude Code's CLI resumes the session in a new terminal window,
+    in the folder the session started in, with the continue prompt as its first message. Offered only when All done
+    could resume it (nothing runs it now), so it never opens a second copy of a live session."""
+    d, data = load_set(d)
+    st = agent_state(d, data)
+    if not st.get("terminal"):
+        return {"ok": True, "opened": False, "detail": "This set's agent session cannot be opened in a terminal now."}
+    cli = claude_cli()
+    try:
+        if st.get("restart"):  # askwright's own background session: free it, or the terminal would open a copy
+            release_background(cli, st)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    prompt = prompt.strip()[:20000] if isinstance(prompt, str) and prompt.strip() else continue_prompt(d, data)
+    if not launch_terminal(cli, st["session"], st["cwd"], prompt, d / "wake"):
+        return {"ok": True, "opened": False,
+                "command": f'cd {shlex.quote(st["cwd"]) if os.name != "nt" else chr(34) + st["cwd"] + chr(34)} '
+                           f'&& claude --resume {st["session"]}'}
+    _AGENT_LIST.update(t=0.0)  # it runs now: a later All done must see that and not resume it again
+    append_event(d, {"type": "continued", "session": st["session"], "how": "terminal"})
+    return {"ok": True, "opened": True}
+
+
+def launch_terminal(cli, sid, cwd, prompt, folder, platform=None):
+    """Starts `claude --resume <sid> <prompt>` in a terminal window of its own. False where none can be started.
+    Windows: a new console runs claude directly. macOS: Terminal runs a .command script. Elsewhere:
+    x-terminal-emulator, when the system has one. The script reads the prompt from a file, so no shell parses it."""
+    platform = platform or sys.platform
+    env = {k: v for k, v in os.environ.items() if k not in CHILD_ENV_DROP}
+    try:
+        if platform == "win32":
+            text = re.sub(r"\s*\n\s*", " ", prompt) if cli.lower().endswith((".cmd", ".bat")) else prompt
+            subprocess.Popen([cli, "--resume", sid, text], cwd=cwd, env=env,
+                             creationflags=0x00000010)  # CREATE_NEW_CONSOLE: the session's own window
+            return True
+        term = None
+        if platform != "darwin":
+            term = shutil.which("x-terminal-emulator")
+            if not term:
+                return False
+        folder.mkdir(exist_ok=True)
+        text_file = folder / "terminal-prompt.txt"
+        text_file.write_text(prompt, encoding="utf-8")
+        script = folder / "terminal-resume.command"
+        script.write_bytes(("#!/bin/sh\n"
+                            f"cd {shlex.quote(cwd)} || exit 1\n"
+                            f'p="$(cat {shlex.quote(str(text_file))})"; rm -f {shlex.quote(str(text_file))}\n'
+                            f'exec {shlex.quote(cli)} --resume {sid} "$p"\n').encode("utf-8"))
+        script.chmod(0o700)
+        argv = ["open", "-a", "Terminal", str(script)] if platform == "darwin" else [term, "-e", "sh", str(script)]
+        subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return True
 
 
 def launch_link(link):

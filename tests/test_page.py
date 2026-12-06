@@ -229,6 +229,18 @@ class DashboardPageTests(PageCase):
             self.assertEqual(p.evaluate(line, button), "none", button)  # the arrow or chevron gets no underline
             self.assertEqual(p.evaluate(line, words), "underline", words)
 
+    def test_sessions_header_shows_the_icon_beside_the_menu_unlinked(self):
+        # The teal icon sits right of the menu button, before the name; on the sessions page it links nowhere.
+        p = self.page
+        p.goto(self.url + "sessions")
+        icon = p.locator("header .brand > .menu-btn + img.brand-icon")
+        self.assertEqual(icon.get_attribute("src"), "/favicon.svg")
+        p.wait_for_function("document.querySelector('.brand-icon').naturalWidth > 0")
+        self.assertEqual(p.locator("header .brand a:has(img)").count(), 0)
+        b, i = p.locator("#menu-btn").bounding_box(), icon.bounding_box()
+        self.assertGreaterEqual(i["x"], b["x"] + b["width"])
+        self.assertLess(abs((i["y"] + i["height"] / 2) - (b["y"] + b["height"] / 2)), 2)
+
     def test_unconsumed_tab_lists_read_unused_sets(self):
         ask.append_event(self.other, {"type": "answer"})
         ask.log_use(self.other, "read", "s1")

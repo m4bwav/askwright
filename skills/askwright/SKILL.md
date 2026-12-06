@@ -89,9 +89,9 @@ Errors block serving; fix them, do not `--force` past them. Warnings are judgmen
 python <this folder>/scripts/ask.py serve <set> --detach
 ```
 
-It lints, serves it on 127.0.0.1, self-checks and prints `{"ok": true, "url": ...}`.
-Give the person the URL with one line on what the set decides and how many questions.
-`--open` opens their browser. Other devices (opt-in): `references/remote.md`;
+It lints, serves on 127.0.0.1, self-checks, prints `{"ok": true, "url": ...}`.
+Give the person the URL and a line on what the set decides and how many questions.
+`--open` opens their browser. Other devices, inbox too (opt-in): `references/remote.md`;
 GitHub: `references/github.md`.
 
 `new` and `serve` register sets in the shared inbox (`~/.askwright`; schema.md); share `dashboard_url`

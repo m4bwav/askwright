@@ -14,3 +14,5 @@ Small rulings made without asking, flagged to the owner:
 - **Install ceiling raised to 360 KB (345 KB now):** the code is 13 KB in `ask.py`, not worth a separate package since it is off by default and has no dependency.
 
 Limit stated plainly: what a remote answer can trigger rests on the session's own permissions plus written rules. No hook enforces it. `ask.py release` is not technically limited to the owner, though an agent never sees held text before a release.
+
+**Revisited 2026-12-06 (owner request):** the dashboard can now be remote for the owner's login alone (`ask.py dashboard --remote`), since one link per set with no front page made remote mode not worth using from a phone. Sets answer through `/s/<key>/` with their own short route list; folder and file paths are left out (handoffs show as `ai-docs/HANDOFF.md`, their text stays); who-is-running, grind board, chain runs, other tools' pages and every open-on-the-PC route stay refused; study sets stay local; a newer script restarts a remote hub as remote. Details: [references/remote.md](../../skills/askwright/references/remote.md).

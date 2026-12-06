@@ -6,6 +6,7 @@ document.querySelector("#crumb-name").textContent = slug;  // the name replaces 
 const STATUS = {"active": "Active", "needs-direction": "Needs direction", "paused": "Paused", "done": "Done"};
 const KINDS = {prompt: "Prompt run", note: "Note", status: "Status", direction: "Needs direction", set: "Question set"};
 let project = null;
+const REMOTE_ONLY = "not available remotely";  // the server's refusal on another device (ask.py dashboard --remote)
 let showAll = false;
 let showCompleted = false;  // sets with no open question stay hidden until Show Completed is pressed
 
@@ -312,7 +313,8 @@ async function loadExtras() {
     renderGrind(x.grind);
     renderChains(x.chain_runs);
   } catch (e) {
-    renderChains({runs: [], problems: ["grind board and chain runs: " + e.message]});
+    renderChains({runs: [], problems: [e.message === REMOTE_ONLY ? "The grind board and chain runs show only at the computer."
+      : "grind board and chain runs: " + e.message]});
   }
 }
 
@@ -330,6 +332,7 @@ async function loadAgents() {
     document.querySelector("#idle-list").replaceChildren(...idle.map(t =>
       node("li", `${t.path} (${t.branch || "no branch"}) · last git write ${t.minutes_since_git == null ? "unknown" : AGO(t.minutes_since_git)}`)));
   } catch (e) {
+    if (e.message === REMOTE_ONLY) { meta.textContent = "Who is running shows only at the computer."; return; }
     meta.textContent = "Could not check who is running: " + e.message + ". Do not assume nobody is.";
     meta.className = "problem";
   }

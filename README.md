@@ -152,7 +152,7 @@ Binds 127.0.0.1 only; every API call needs a per-run token and matching Host and
 ### Answering from another device (opt-in)
 
 Off unless you turn it on. `ask.py serve <set> --remote` puts a set behind Tailscale Serve for named people; their
-answers are marked untrusted. Setup: [references/remote.md](skills/askwright/references/remote.md).
+answers are marked untrusted. `ask.py dashboard --remote` puts the whole inbox there for the owner alone. Setup: [references/remote.md](skills/askwright/references/remote.md).
 
 ## Privacy
 

@@ -22,15 +22,33 @@ must be awake; a page that cannot be reached loses nothing.
 4. For a second person: they install Tailscale and sign in, the owner shares this computer with them from the
    Tailscale admin page, they accept, and the agent runs `ask.py remote --add-person their-login`.
 
-## Each set
+## The owner's inbox
+
+```
+ask.py dashboard --detach --remote
+```
+
+One address for the owner: `remote_url` from the output (the shared server's port on this computer's private
+network name). It opens the inbox and the project pages with every open set, and each set answers from there under
+`/s/<key>/`, so the owner needs no per-set link. Only the owner's login gets in; anyone else, the people named for
+sets included, gets 403 on every page of it. It stays remote when a newer askwright replaces the server; `ask.py
+dashboard --stop` removes the proxy entry, and `ask.py dashboard --detach` brings the inbox back local only.
+
+What it leaves out, even for the owner: Open folder, Open in VS Code, Claude Desktop or the CLI, who-is-running,
+the grind board and chain runs, the other tools' pages, and anything else that runs a command or opens something on
+this computer. Folder and file paths are left out of the inbox and project pages too (a handoff shows as
+`ai-docs/HANDOFF.md`), so nothing copies a continue prompt, a path or a consume command there. Study sets stay local.
+
+## Each set (other people)
 
 ```
 ask.py serve <set> --detach --remote [--for their-login]
 ```
 
 Give the person `remote_url` from the output. They tap it and answer. The owner can open every remote set; anyone
-else only the sets named for them. `ask.py serve` again with a different `--for` restarts the server on the same port.
-`ask.py stop <set>` removes the proxy entry. `ask.py remote --disable` or `--remove-person` applies to the next request.
+else only the sets named for them; the owner with the remote inbox running does not need this. `ask.py serve` again
+with a different `--for` restarts the server on the same port. `ask.py stop <set>` removes the proxy entry.
+`ask.py remote --disable` or `--remove-person` applies to the next request.
 
 ## What a remote page cannot do
 

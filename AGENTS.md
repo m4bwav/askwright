@@ -25,16 +25,19 @@ repository root: RESEARCH, CHANGELOG, LEARNINGS, TESTS, `evals/evals.json`, MAIN
 - Answers are never invented: a note without a pick is `note_only`, silence is unanswered, and the agent's guess is
   never pre-selected or used to fill a gap.
 - The skill stays under 200 lines with a description of at most 700 characters.
-- Before committing, run from the repository root: `python tests/check_skills.py`, `python tests/test_ask.py` and
-  `python scripts/budget.py`; run `python tests/test_page.py` when the page or the server changed. CI runs the
+- Before committing, run from the repository root: `python tests/check_skills.py`, `python tests/test_ask.py`,
+  `python scripts/bump.py` and `python scripts/budget.py`; run `python tests/test_page.py` when the page or the server changed. CI runs the
   first three on three operating systems.
 - This is a public repository. Nothing in it names a person other than the author credit and cited authors, a
   private project, a machine, an absolute path on someone's machine, or a credential. Real question sets and
   their answers live outside the repository; tests use `tests/fixtures/`.
-- Versions: when a packaged file changes, run `python scripts/bump.py X.Y.Z` (it sets `.claude-plugin/plugin.json`,
-  `VERSION` in `ask.py` and a CHANGELOG.md heading; edit no copy by hand), write the release notes, and tag
-  `vX.Y.Z` after merging. `python scripts/bump.py` with no argument checks the copies agree. The release workflow
-  checks the tag against the manifest.
+- Versions: a pull request never edits the version or the top of CHANGELOG.md. When it changes a packaged file
+  (or anything else worth a CHANGELOG entry), it adds one file `changes/<branch-name>.md`: `bump: patch|minor|major`,
+  a blank line, then its CHANGELOG entry ([changes/README.md](changes/README.md)). On merge, the `version` workflow
+  runs `python scripts/bump.py --release`, which sets the next version in `.claude-plugin/plugin.json` and `VERSION`
+  in `ask.py`, moves the entries under its heading and pushes one commit to main. `python scripts/bump.py` with no
+  argument checks the copies agree and the change files are well formed (CI runs it). Tag `vX.Y.Z` on that commit
+  to release; the release workflow checks the tag against the manifest.
 - After pushing a pull request, watch its checks (`gh pr checks N --watch`) and fix a red run before ending the
   session; never leave a pushed PR unwatched.
 - Work on `main` through pull requests; delete merged branches.

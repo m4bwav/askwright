@@ -1217,7 +1217,8 @@ class RemoteHubTests(RemoteCase):
         (self.s.tmp / "ai-docs").mkdir()
         (self.s.tmp / "ai-docs" / "HANDOFF.md").write_text("# Handoff\nWhere things stand.\n", encoding="utf-8")
         ask.ensure_project("Hub project", description="a test project", dirs=[str(self.s.tmp)], repos=["o/r"])
-        self.sid, self.key, self.slug = ask.register_set(self.s.dir), ask.set_key(self.s.dir), ask.project_slug("Hub project")
+        self.real = ask.load_set(self.s.dir)[0]  # resolved: macOS /private/var, Windows long names
+        self.sid, self.key, self.slug = ask.register_set(self.s.dir), ask.set_key(self.real), ask.project_slug("Hub project")
         self.srv = ask.make_dashboard_server(remote=True)
         self.port = self.srv.server_address[1]
         self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
@@ -1319,7 +1320,7 @@ class RemoteHubTests(RemoteCase):
 
     def test_a_set_that_cannot_be_read_names_no_folder(self):
         gone = TempSet()
-        sid, key = ask.register_set(gone.dir), ask.set_key(gone.dir)
+        sid, key = ask.register_set(gone.dir), ask.set_key(ask.load_set(gone.dir)[0])
         gone.cleanup()
         st, out = self.remote("POST", "/api/open", {"id": sid})
         self.assertEqual(st, 400)
@@ -1342,7 +1343,7 @@ class RemoteHubTests(RemoteCase):
         st, out = self.api("/api/sessions")
         self.assertEqual(st, 200)
         self.assertNotIn("remote", out)
-        self.assertEqual(next(r for r in out["sessions"] if r["id"] == self.sid)["path"], str(self.s.dir))
+        self.assertEqual(next(r for r in out["sessions"] if r["id"] == self.sid)["path"], str(self.real))
         self.assertEqual(self.api("/api/ping")[0], 200)
         st, view = self.api("/s/%s/api/set" % self.key)
         self.assertEqual(st, 200)

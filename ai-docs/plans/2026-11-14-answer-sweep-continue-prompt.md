@@ -117,6 +117,8 @@ Stop and put the question on an askwright page, then carry on with other work, b
 - Processing an answer that is not trivial by the rule above, in a project this chain does not own.
 - Anything the owner's instructions say needs a go-ahead (publishing to a registry, a deployment).
 
+For a repeat sweep after the chain is finished, run [answer-sweep-prompt.md](answer-sweep-prompt.md) instead.
+
 Stop early if HANDOFF.md says `Status: finished`, or if nothing can move without the owner; say what waits.
 
 ## Hand-over

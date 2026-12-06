@@ -189,6 +189,7 @@ Write an entry the moment a real signal happens: a user correction, the same err
 Of 41 sets holding unused answers, 11 had every answered question closed: sessions acted, closed, and never ran consume, because the generated continue prompt and chainwright's template said read, act, close and nothing else. A step that only one document mentions gets skipped; `close` now records the use itself, and the prompts say consume.
 - Merged 2026-11-15 from L-031 · 2026-11-14 · `tool-applies-without-consume`: a tool that acts on answers must record the use itself; see LEARNINGS-ARCHIVE.md for its full text.
 - Merged 2026-11-15 from L-032 · 2026-11-15 · `read-is-not-consume`: a warning must say what clears it; see LEARNINGS-ARCHIVE.md for its full text.
+- 2026-12-06 `later-round-needs-same-project`: in a folder shared by many projects, any newer answered set put an untouched set in the check pile; a later round counts only when it belongs to the same project (C-20261206-12).
 
 ### L-029 · 2026-11-14 · `windows-short-temp-path`: compare temp paths by folder name in tests
 On the Windows runners `tempfile.mkdtemp` returns an 8.3 short path (RUNNER~1) while ask.py prints the resolved long path, so `assertIn(str(set.dir), text)` failed only in CI. Match the unique temp folder name instead.

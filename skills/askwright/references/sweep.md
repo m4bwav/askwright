@@ -9,7 +9,7 @@ end of a chain. It is a dry run unless `--apply`.
 | Pile | Meaning | What you do |
 |---|---|---|
 | `used` | Every answered question is closed: a session acted and never ran consume | `sweep --apply` marks them, citing the evidence |
-| `check` | Some evidence (`named`: a HANDOFF or log naming the set changed after the answer; `later_round`: a newer answered set beside it) | Open the evidence. Enough: `consume --note "<evidence>"`. Not enough: treat as `todo` |
+| `check` | Some evidence (`named`: a HANDOFF or log naming the set changed after the answer; `later_round`: a newer answered set of the same project beside it) | Open the evidence. Enough: `consume --note "<evidence>"`. Not enough: treat as `todo` |
 | `todo` | No evidence | Trivial: do it, then consume. Otherwise: needs a session |
 | `fresh` | Answered under a day ago (`--min-days`) | Leave it; a session may be on it |
 | `gone` | Registry entry whose folder is gone | `--apply` moves it to `sessions-gone/` (restore by moving it back) |

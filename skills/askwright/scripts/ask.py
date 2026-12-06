@@ -4164,14 +4164,30 @@ def sweep_evidence(d, data, last_answer):
             hit = next((k for k in sorted(keys) if k in text), None)
             if hit:
                 ev.append({"kind": "named", "detail": f"{f} names {hit} and changed after the answer"})
+    newer = later_rounds(d, t, proj["name"])
+    if newer:
+        ev.append({"kind": "later_round", "detail": "newer answered set of the same project beside it: "
+                   + ", ".join(newer[:3])})
+    return ev
+
+
+def later_rounds(d, t, project):
+    """Answered sets in the same folder, changed after time t, that belong to the same project. Sets of other
+    projects kept in one shared folder say nothing about this one."""
     try:
-        newer = sorted(x.name for x in d.parent.iterdir() if x != d and (x / "questions.json").is_file()
+        cands = sorted(x for x in d.parent.iterdir() if x != d and (x / "questions.json").is_file()
                        and (x / "questions.json").stat().st_mtime > t and (x / "answers.json").is_file())
     except OSError:
-        newer = []
-    if newer:
-        ev.append({"kind": "later_round", "detail": "newer answered set beside it: " + ", ".join(newer[:3])})
-    return ev
+        return []
+    out = []
+    for x in cands:
+        try:
+            data = json.loads((x / "questions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and project_of(data)["name"] == project:
+            out.append(x.name)
+    return out
 
 
 def sweep_group(data):

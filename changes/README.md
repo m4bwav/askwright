@@ -19,6 +19,7 @@ bump: minor
 
 On every push to main, the `version` workflow runs `python scripts/bump.py --release`. That takes the largest bump
 waiting here, sets the next version in `.claude-plugin/plugin.json` and `ask.py`, puts every entry under the new
-heading in CHANGELOG.md, deletes the files and pushes one commit to main. Each pull request writes its own file, so
+heading in CHANGELOG.md, deletes the files and pushes one commit to main. It then tags that commit `vX.Y.Z` and
+runs the `release` workflow, which publishes the GitHub release with the zip. Each pull request writes its own file, so
 two of them never edit the same lines. `python scripts/bump.py` (no argument) checks the files; CI runs it on every
 pull request.

@@ -499,6 +499,19 @@ class DashboardPageTests(PageCase):
         p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
         self.assertIn("sets-page=2", p.url)
 
+    def test_breadcrumb_ends_with_this_project_and_no_grindwright_link(self):
+        # A bare "grindwright" link right after "Projects" read as the name of the current project.
+        self.serve(sets=1, links={"grindwright": "/grind/reel/"})
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        p.wait_for_function("document.querySelector('#crumb-name').textContent === 'Reel'")
+        crumbs = p.locator("nav.crumbs")
+        self.assertTrue(" ".join(crumbs.inner_text().split()).endswith("/ Projects / Reel"))  # the first step may be an icon
+        self.assertEqual(crumbs.locator("[aria-current=page]").inner_text(), "Reel")
+        self.assertEqual(crumbs.locator("a").count(), 2)
+        self.assertEqual(p.locator("a[href='/grind/reel/']").count(), 0)
+        self.assertEqual(p.locator("a", has_text="grindwright").count(), 0)
+
     def test_completed_sets_hidden_until_show_completed(self):
         self.serve(sets=2, answered=3)
         p = self.page
@@ -1244,6 +1257,18 @@ class ListenPageTests(PageCase):
         p.click(".opt[data-oid='t5']")
         self.wait_saved()
         self.assertEqual(p.locator(".bench-label").all_inner_texts(), ["Left (Take 2)", "Right (Take 5)"])
+
+    def test_askwright_icon_right_of_the_project_name_replaces_all_sessions(self):
+        p = self.open()
+        home = p.locator("#home-link")
+        self.assertEqual(home.get_attribute("href"), "/sessions")
+        self.assertEqual(home.get_attribute("aria-label"), "All sessions")
+        self.assertTrue(home.is_visible())
+        line, icon = p.locator("#project-line").bounding_box(), home.bounding_box()
+        self.assertGreaterEqual(icon["x"], line["x"] + line["width"])
+        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 4)
+        self.assertEqual(p.locator("#top-links a[href='/sessions'], #more-menu a[href='/sessions']").count(), 0)
+        self.assertEqual(p.get_by_text("All sessions", exact=True).count(), 0)
 
     def test_project_label_and_copy_prompt(self):
         self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.url.rstrip("/"))

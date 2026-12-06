@@ -221,7 +221,8 @@ class DashboardPageTests(PageCase):
 
     def test_settings_switch_turns_remote_access_on_and_off(self):
         ask.write_json_atomic(Path(self.home.name, "remote.json"),
-                              {"enabled": False, "host": "pc.example.ts.net", "owner": "o@example.com", "people": []})
+                              {"enabled": False, "host": "pc.example.ts.net", "owner": "o@example.com",
+                               "people": ["f@example.com"]})
         p = self.page
         with mock.patch.object(ask, "tailscale", return_value=""):
             p.goto(self.url + "sessions")
@@ -232,13 +233,31 @@ class DashboardPageTests(PageCase):
             p.check("#remote-on")
             p.wait_for_function("document.querySelector('#remote-status').textContent.startsWith('On')")
             self.assertIn("https://pc.example.ts.net:%d/" % self.srv.server_address[1], p.inner_text("#remote-facts"))
+            self.assertIn("f@example.com", p.inner_text("#remote-facts"))  # who else On lets back in
             self.assertTrue(ask.load_remote() and self.srv.remote_hub)
             p.uncheck("#remote-on")  # at the computer: no confirm
             p.wait_for_function("document.querySelector('#remote-status').textContent.startsWith('Off')")
         self.assertIsNone(ask.load_remote())
+        self.assertEqual(ask.remote_record()["people"], ["f@example.com"])
         self.assertFalse(self.srv.remote_hub)
         self.assertEqual(self.errors, [])
         self.axe("settings page")
+
+    def test_settings_switch_shows_why_turning_on_failed(self):
+        ask.write_json_atomic(Path(self.home.name, "remote.json"),
+                              {"enabled": False, "host": "pc.example.ts.net", "owner": "o@example.com", "people": []})
+        p = self.page
+        with mock.patch.object(ask, "tailscale", side_effect=ask.AskError("tailscale serve is waiting on a person")):
+            p.goto(self.url + "settings")
+            p.wait_for_selector("#remote-on:not([disabled])")
+            p.check("#remote-on")
+            p.wait_for_selector("#error:not([hidden])")
+            self.assertIn("waiting on a person", p.inner_text("#error"))
+            self.assertFalse(p.is_checked("#remote-on"))
+        self.assertIsNone(ask.load_remote())
+        p.reload()
+        p.wait_for_selector("#remote-on:not([disabled])")
+        self.assertFalse(p.is_checked("#remote-on"))
 
     def test_settings_switch_off_from_another_device_asks_first(self):
         ask.write_json_atomic(Path(self.home.name, "remote.json"),

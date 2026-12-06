@@ -2291,17 +2291,19 @@ def remote_people(cfg, extra):
 
 
 def enable_remote(host=None, owner=None):
-    """The opt-in record on: this computer's Tailscale name and the owner's login, found when not given."""
+    """The opt-in record on: this computer's Tailscale name and the owner's login, found when not given. The people
+    on the list stay on it, whether the record was on or off."""
     if not host or not owner:
         found_host, found_owner = tailscale_identity()
         host, owner = host or found_host, owner or found_owner
-    cfg = load_remote() or {}
-    write_json_atomic(state_dir() / "remote.json",
-                      {"enabled": True, "host": host, "owner": owner, "people": cfg.get("people") or []})
+    people = remote_record().get("people")
+    write_json_atomic(state_dir() / "remote.json", {"enabled": True, "host": host, "owner": owner,
+                                                    "people": people if isinstance(people, list) else []})
 
 
 def disable_remote():
-    write_json_atomic(state_dir() / "remote.json", dict(load_remote() or {}, enabled=False))
+    """Off, keeping the names and the people: load_remote() is None for a record that is already off."""
+    write_json_atomic(state_dir() / "remote.json", dict(remote_record(), enabled=False))
 
 
 def remote_record():
@@ -2325,9 +2327,14 @@ def switch_hub_remote(srv, on):
     own Tailscale Serve entry and its record in server.json."""
     port = srv.server_address[1]
     if on:
-        rec = remote_record()
+        rec, was_on = remote_record(), bool(load_remote())
         enable_remote(rec.get("host"), rec.get("owner"))
-        tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+        try:
+            tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+        except (AskError, OSError, subprocess.SubprocessError):
+            if not was_on:  # Tailscale refused: the opt-in this switch just wrote goes back off, as the page shows
+                disable_remote()
+            raise
     else:
         disable_remote()
         try:

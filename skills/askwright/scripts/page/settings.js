@@ -27,7 +27,8 @@ function show(d) {
   here = d.here;
   box.checked = d.on;
   box.disabled = false;
-  facts.replaceChildren(...[["This computer", d.host], ["Owner's login", d.owner], ["Address", d.remote_url]]
+  facts.replaceChildren(...[["This computer", d.host], ["Owner's login", d.owner], ["Address", d.remote_url],
+    ["Other people", (d.people || []).join(", ")]]
     .filter(([, value]) => value).map(([label, value]) => {
       const pair = document.createElement("div");
       const dt = document.createElement("dt");

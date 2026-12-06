@@ -55,7 +55,7 @@ and link `skills/askwright` into the agent's skills folder:
     git clone https://github.com/m4bwav/askwright
     ln -s "$PWD/askwright/skills/askwright" ~/.claude/skills/askwright   # a junction on Windows
 
-It needs Python 3.9 or later and nothing else. Use `python` on Windows and `python3` on macOS and Linux.
+New to this? Start with [Getting started](https://github.com/m4bwav/askwright/wiki/Getting-Started). It needs [Python 3.9 or later](https://github.com/m4bwav/askwright/wiki/Install-Python) and nothing else; [ffmpeg](https://github.com/m4bwav/askwright/wiki/Install-Ffmpeg) and [Tailscale](https://github.com/m4bwav/askwright/wiki/Install-Tailscale) are optional. Use `python` on Windows and `python3` on macOS and Linux.
 
 ## Quick start
 

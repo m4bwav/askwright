@@ -9,6 +9,7 @@ import http.client
 import urllib.parse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -414,7 +415,7 @@ class ServerTests(ServerCase):
 
     def test_favicons_served_and_linked(self):
         self.assertIn(b'href="/favicon.svg"', self.req("GET", "/")[2])
-        for f in ("/favicon.svg", "/favicon-sessions.svg", "/favicon-project.svg", "/favicon.ico"):
+        for f in ("/favicon.svg", "/favicon.ico"):
             st, h, data = self.req("GET", f)
             self.assertEqual((st, h["content-type"]), (200, "image/svg+xml"), f)
             self.assertTrue(data.startswith(b"<svg"), f)
@@ -575,13 +576,13 @@ class ShortcutTests(unittest.TestCase):
         svg = (Path(ask.__file__).parent / "page" / "favicon.svg").read_text(encoding="utf-8")
         self.assertIn("#1f7a7a", svg)
 
-    def test_every_tab_icon_is_the_card_stack_in_its_page_colour(self):
-        # The sessions and project tabs keep their own colour, so the three tabs stay apart, but show the same cards.
+    def test_every_page_has_the_one_teal_tab_icon(self):
+        # Every page's tab shows the same teal card stack; there is no per-page colour.
         page = Path(ask.__file__).parent / "page"
-        question = (page / "favicon.svg").read_text(encoding="utf-8")
-        for name, colour in (("favicon-sessions.svg", "#3d7a4f"), ("favicon-project.svg", "#8a5bd0")):
-            svg = (page / name).read_text(encoding="utf-8")
-            self.assertEqual(svg, question.replace("#1f7a7a", colour), name)
+        self.assertEqual(sorted(f.name for f in page.glob("favicon*")), ["favicon.svg"])
+        for html in sorted(page.glob("*.html")):
+            icons = re.findall(r'<link rel="icon" href="([^"]+)"', html.read_text(encoding="utf-8"))
+            self.assertEqual(icons, ["/favicon.svg"], html.name)
 
     def test_shortcut_writes_a_launcher_that_opens_the_dashboard(self):
         with tempfile.TemporaryDirectory() as d:

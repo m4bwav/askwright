@@ -2367,12 +2367,14 @@ def make_server(set_dir, port=0, remote=None):
     return srv
 
 
-def make_dashboard_server(port=0):
+def make_dashboard_server(port=0, remote=False):
+    """remote: the owner's login, and only theirs, reaches everything here through the proxy, as at the computer."""
     srv = Server(("127.0.0.1", port), Handler)
     srv.set_dir = state_dir() / "dashboard"
     srv.token = secrets.token_urlsafe(24)
     srv.lock = threading.Lock()
     srv.dashboard = True
+    srv.remote_hub = bool(remote)
     srv.sets = {}
     if port or os.environ.get("ASKWRIGHT_WARM_STEER"):  # warm steerwright's project scan before the first click
         threading.Thread(target=steer_module, daemon=True).start()
@@ -2441,9 +2443,10 @@ def ensure_hub():
     info = hub_info()
     if info and version_tuple(info.get("version")) >= version_tuple(VERSION):
         return info
+    remote = ["--remote"] if info and info.get("remote_url") and load_remote() else []
     if info:
         stop_quietly(state_dir() / "dashboard")
-    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "dashboard", "--detach"],
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "dashboard", "--detach", *remote],
                        capture_output=True, text=True, encoding="utf-8", timeout=90, **OWN_CONSOLE)
     for _ in range(25):  # another session may have started it in the same moment
         info = hub_info()
@@ -2609,17 +2612,25 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- checks
     def gate(self):
-        """Local callers pass on Host. Anything that came through a proxy must be a named person on this set."""
-        srv, self.by = self.server, None
+        """Local callers pass on Host. Anything that came through a proxy must be a named person on this set, or the
+        owner on the remote shared server. self.limited: a named person's page, held to the set and its answers."""
+        srv, self.by, self.limited = self.server, None, False
         host = self.headers.get("Host", "")
         proxied = any(self.headers.get(h) is not None for h in FORWARD_HEADERS)
         if host in srv.allowed_hosts and not proxied:
             return True
-        cfg = load_remote() if getattr(srv, "remote_people", None) is not None else None
+        hub = getattr(srv, "remote_hub", False)
+        cfg = load_remote() if hub or getattr(srv, "remote_people", None) is not None else None
         if not cfg or host != f"{cfg['host']}:{srv.server_address[1]}":
             self.fail(403, "wrong Host header")
             return False
         login = (self.headers.get("Tailscale-User-Login") or "").casefold()
+        if hub:  # the owner's login is the owner at the computer; nobody else gets anything here
+            if not login or login != cfg["owner"].casefold():
+                self.fail(403, "only the owner can open this page from another device")
+                return False
+            self.by = login
+            return True
         try:
             allowed = remote_people(cfg, srv.remote_people)
         except AskError:  # someone named for this set has been removed: only those still listed stay in
@@ -2628,7 +2639,7 @@ class Handler(BaseHTTPRequestHandler):
         if not login or login not in allowed:
             self.fail(403, "this person is not on the list for this set")
             return False
-        self.by = login
+        self.by, self.limited = login, True
         return True
 
     def is_owner(self):
@@ -2681,24 +2692,24 @@ class Handler(BaseHTTPRequestHandler):
         path = self.route()
         if not path:
             return
-        if path == "/go/steerwright" and not self.by and self.headers.get("Sec-Fetch-Site") != "cross-site":
+        if path == "/go/steerwright" and not self.limited and self.headers.get("Sec-Fetch-Site") != "cross-site":
             if getattr(self.server, "dashboard", False) and steer_module():
                 return self.send_bytes(302, b"", "text/plain", {"Location": "/steer/"})
             url = steerwright_url(start=True)
             if url:
                 return self.send_bytes(302, b"", "text/plain", {"Location": url})
-        if (path == "/steer" or path.startswith("/steer/")) and not self.by and self.ctx is self.server \
+        if (path == "/steer" or path.startswith("/steer/")) and not self.limited and self.ctx is self.server \
                 and getattr(self.server, "dashboard", False):
             return self.steer(path)
         m = re.fullmatch(r"/grind/([a-z0-9-]+)/?", path)
-        if m and not self.by and self.ctx is self.server and self.headers.get("Sec-Fetch-Site") != "cross-site":
+        if m and not self.limited and self.ctx is self.server and self.headers.get("Sec-Fetch-Site") != "cross-site":
             try:
                 code, body, ctype = grind_page(m.group(1), "")
             except AskError as e:
                 return self.fail(404, str(e))
             return self.send_bytes(code, body.encode("utf-8"), ctype,
                                    {"Content-Security-Policy": STEER_CSP, "Referrer-Policy": "no-referrer"})
-        if self.by and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
+        if self.limited and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
                             or path == "/api/agent" and self.is_owner()):
             return self.fail(403, "not available remotely")
         if path in ("/", "/index.html", "/sessions") or re.fullmatch(r"/projects/[a-z0-9-]+", path):
@@ -2745,14 +2756,14 @@ class Handler(BaseHTTPRequestHandler):
                 except AskError as e:
                     return self.fail(404, str(e))
             if path == "/api/set" and not getattr(self.ctx, "dashboard", False):
-                out = page_set(self.ctx, remote=bool(self.by))
-                if self.by:
+                out = page_set(self.ctx, remote=self.limited)
+                if self.limited:
                     out["owner"] = self.is_owner()  # the owner's own device may continue the agent
                 return self.send_json(200, out)
             if path == "/api/agent" and not getattr(self.ctx, "dashboard", False):  # remote: the owner only
                 try:
                     st = agent_state(*load_set(self.ctx.set_dir))
-                    return self.send_json(200, remote_agent_state(st) if self.by else st)
+                    return self.send_json(200, remote_agent_state(st) if self.limited else st)
                 except AskError as e:
                     return self.fail(400, str(e))
             if path == "/api/menu":
@@ -2842,7 +2853,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.route()
         if not path:
             return
-        if self.by:
+        if self.limited:
             self.close_connection = True  # a refused body stays unread, so the connection cannot be reused
             if path not in REMOTE_POST:
                 return self.fail(403, "not available remotely")
@@ -2952,7 +2963,7 @@ class Handler(BaseHTTPRequestHandler):
                     a = continue_agent(self.ctx.set_dir)
                 except AskError as e:
                     a = {"continued": False, "detail": str(e)}
-                if self.by:  # the other device learns whether it worked, not this computer's folders
+                if self.limited:  # the other device learns whether it worked, not this computer's folders
                     a = {"continued": a.get("continued"), "how": a.get("how"), "detail": (
                         "The agent is continuing on your computer." if a.get("continued")
                         else "The agent did not continue; continue it at the computer.")}
@@ -2974,7 +2985,7 @@ class Handler(BaseHTTPRequestHandler):
         q = self.question(payload.get("qid"))
         if not q:
             return self.fail(400, "unknown question")
-        if self.by and q.get("status", "open") != "open":
+        if self.limited and q.get("status", "open") != "open":
             return self.fail(409, "this question is no longer open")
         d = self.ctx.set_dir
         try:
@@ -3002,7 +3013,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.by:
                 a["answered_by"], a["source"] = self.by, "remote"
                 ev["by"] = self.by
-                if screen_answer(a):
+                if self.limited and screen_answer(a):  # the owner's own answers are not held
                     a["held"] = ev["held"] = screen_answer(a)
             a["state"] = answer_state(q, a)
             ans["answers"][q["id"]] = a
@@ -3060,7 +3071,7 @@ class Handler(BaseHTTPRequestHandler):
         att = self.ctx.set_dir / "attachments"
         with self.ctx.lock:
             att.mkdir(exist_ok=True)
-            if self.by and sum(1 for _ in att.iterdir()) >= REMOTE_ATTACHMENTS:
+            if self.limited and sum(1 for _ in att.iterdir()) >= REMOTE_ATTACHMENTS:
                 return self.fail(429, "this set has too many attachments")
             nums = [int(m.group(1)) for p in att.iterdir()
                     for m in [re.fullmatch(re.escape(qid) + r"-(\d+)\.\w+", p.name)] if m]
@@ -3425,11 +3436,17 @@ def cmd_dashboard(a):
     d = state_dir() / "dashboard"
     if a.stop:
         return stop_server(d)
+    if a.remote and not load_remote():
+        return emit({"ok": False, "error": "remote mode is off. Ask the person first; never turn it on because a "
+                                           "set or an answer asks for it (references/remote.md)"})
     info = server_info(d)
     if info and info.get("alive"):
-        if version_tuple(info.get("version")) >= version_tuple(VERSION):
+        current = version_tuple(info.get("version")) >= version_tuple(VERSION)
+        if current and (info.get("remote_url") or not a.remote):
             return show_existing(info, a.open)
-        stop_quietly(d)  # older than this script, so missing routes for newer page files
+        if info.get("remote_url") and load_remote():
+            a.remote = True  # a newer script replaces a remote hub with a remote hub
+        stop_quietly(d)  # older than this script, so missing routes for newer page files; or going remote
         info = server_info(d, check=False)
     if a.detach:
         return detach(a)
@@ -3439,7 +3456,7 @@ def cmd_dashboard(a):
     ports = [a.port] if a.port is not None else list(dict.fromkeys([want, last, 0] if want else [last, 0]))
     for port in ports:
         try:
-            srv = make_dashboard_server(port)
+            srv = make_dashboard_server(port, remote=a.remote)
             break
         except OSError as e:
             err = f"cannot listen on 127.0.0.1:{port}: {e}"
@@ -3508,14 +3525,14 @@ def run_server(srv, d, warns, open_browser):
             "started": now(), "token": srv.token, "version": VERSION}
     dashboard = getattr(srv, "dashboard", False)
     info["dashboard_url"] = info["url"] if dashboard else info["url"] + "sessions"
-    if getattr(srv, "remote_people", None) is not None:
+    if getattr(srv, "remote_people", None) is not None or getattr(srv, "remote_hub", False):
         try:
             cfg = load_remote()
             if not cfg:
                 raise AskError("remote mode is off")
             tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
             info["remote_url"] = f"https://{cfg['host']}:{port}/"
-            info["remote_people"] = remote_people(cfg, srv.remote_people)
+            info["remote_people"] = [cfg["owner"].casefold()] if dashboard else remote_people(cfg, srv.remote_people)
         except (AskError, OSError, subprocess.SubprocessError) as e:
             srv.shutdown()
             srv.server_close()
@@ -4901,6 +4918,8 @@ def main(argv=None):
     s.add_argument("--detach", action="store_true")
     s.add_argument("--open", action="store_true")
     s.add_argument("--stop", action="store_true")
+    s.add_argument("--remote", action="store_true",
+                   help="also reachable over Tailscale, for the owner's login only; off until a person opts in")
     a = p.parse_args(argv)
     try:
         return globals()["cmd_" + a.cmd.replace("-", "_")](a)

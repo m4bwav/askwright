@@ -113,8 +113,8 @@ can watch: "Open in VS Code" (sessions started in VS Code), "Open in Claude Desk
   Code. "Workspace not trusted" means: run `claude` in that folder once.
 - A VS Code window lists only its own folder's sessions, so askwright brings that folder's window forward first. A
   session whose tab is already open is only brought forward, so the prompt is also on your clipboard.
-- On another device (remote mode) only the owner's login can continue the agent, and the page names no folder or
-  session there.
+- On another device (remote mode) only the owner's login can continue the agent. A set's own remote page names no
+  folder or session; the owner's remote inbox shows everything, as at the computer.
 - A set posted to a GitHub pull request with `ask.py gh-post` holds that pull request as a draft until
   `ask.py gh-applied` reports the answers applied. The continue prompt says to run it.
 
@@ -152,7 +152,7 @@ Binds 127.0.0.1 only; every API call needs a per-run token and matching Host and
 ### Answering from another device (opt-in)
 
 Off unless you turn it on. `ask.py serve <set> --remote` puts a set behind Tailscale Serve for named people; their
-answers are marked untrusted. Setup: [references/remote.md](skills/askwright/references/remote.md).
+answers are marked untrusted. `ask.py dashboard --remote` puts the whole inbox there for the owner alone. Setup: [references/remote.md](skills/askwright/references/remote.md).
 
 ## Privacy
 

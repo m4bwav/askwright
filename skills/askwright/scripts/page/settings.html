@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="ask-token" content="__ASK_TOKEN__">
+<title>askwright | Settings</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/menu.css">
+<script src="/menu.js" defer></script>
+<script src="/settings.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand"><button type="button" class="menu-btn" id="menu-btn" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>askwright</p>
+    <h1>Settings</h1>
+  </header>
+  <p id="error" role="alert" hidden></p>
+  <article aria-labelledby="remote-h">
+    <h2 id="remote-h">Remote access</h2>
+    <p>Answer from your phone or another device over Tailscale. Only your own Tailscale login gets in, and it gets
+      everything this inbox gives at the computer. Off also closes the remote pages shared with other people; on
+      opens them again.</p>
+    <label class="check"><input type="checkbox" id="remote-on" role="switch" disabled> Remote access</label>
+    <dl id="remote-facts" class="meta"></dl>
+    <p id="remote-status" role="status">Loading…</p>
+  </article>
+</main>
+</body>
+</html>

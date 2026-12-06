@@ -39,6 +39,13 @@ open-in-app buttons, who-is-running, the grind board, the other tools' pages and
 there, and answers are not held for screening (they are still marked `source: "remote"`). A lost or shared device
 is dealt with in Tailscale: revoke it, or run `ask.py remote --disable` (SECURITY.md).
 
+The inbox's side menu has **Settings** with a Remote access switch. On does what `ask.py remote --enable` does
+(reusing the recorded names) and puts the running inbox behind Tailscale Serve; off does what `--disable` does and
+takes it off, which also closes the remote pages shared with other people. The people on the list stay on it, so
+on opens their pages again; the page names them. A turn-on that Tailscale refuses leaves remote mode off and shows
+why. Switched off from another device, it asks first: that device loses the inbox at once, and only the computer can
+switch it back on.
+
 ## Each set (other people)
 
 ```

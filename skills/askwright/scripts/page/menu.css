@@ -1,16 +1,17 @@
-/* Side menu: hamburger button and the drawer it opens (menu.js). Own colours so every page looks the same. */
-.menu-btn { --m-fg: #1d2525; --m-line: #c9d3d3; --m-hover: #e6f0f0;
+/* Side menu: hamburger button and the drawer it opens (menu.js). Colours come from the page palette (--fg, --muted, --accent, --focus), so it follows light and dark like the page. */
+.menu-btn { --m-fg: var(--fg, #1d2525); --m-line: var(--line, var(--border, #c9d3d3)); --m-hover: color-mix(in srgb, var(--accent, #1a7070) 14%, transparent);
   display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; flex: none;
   padding: 0; margin-right: .5rem; border: 1px solid var(--m-line); border-radius: .5rem; background: transparent;
   color: var(--m-fg); cursor: pointer; vertical-align: middle; }
 .menu-btn:hover { background: var(--m-hover); }
 .menu-btn svg { width: 1.3rem; height: 1.3rem; }
-.project-row .menu-btn { width: 2rem; height: 2.25rem; margin: -.25rem .15rem -.25rem 0; border-color: transparent; border-radius: .4rem; } /* borderless: the tap area overlaps nothing visible */
-.project-row .menu-btn svg { width: 1.1rem; height: 1.1rem; }
-.project-row .menu-btn:hover { background: var(--m-hover); }
-.menu-btn:focus-visible, .side-menu a:focus-visible, .side-menu button:focus-visible { outline: 3px solid #b85400; outline-offset: 2px; }
+.project-row .menu-btn { width: 2rem; height: 2.25rem; margin: -.35rem .15rem -.15rem 0; border-color: transparent; border-radius: .4rem; } /* borderless: the tap area overlaps nothing visible */
+.project-row .menu-btn svg { width: 1.25rem; height: 1.25rem; padding: .18rem; border-radius: .35rem; transition: background-color .1s; }
+.project-row .menu-btn:hover { background: transparent; }
+.project-row .menu-btn:hover svg, .project-row .menu-btn[aria-expanded=true] svg { background: var(--m-hover); }
+.menu-btn:focus-visible, .side-menu a:focus-visible, .side-menu button:focus-visible { outline: 3px solid var(--focus, #b85400); outline-offset: 2px; }
 .side-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1000; }
-.side-menu { --m-bg: #fbfdfd; --m-fg: #1d2525; --m-muted: #566262; --m-line: #d5dede; --m-hover: #e6f0f0; --m-accent: #1a7070;
+.side-menu { --m-bg: var(--surface, var(--bg, #fbfdfd)); --m-fg: var(--fg, #1d2525); --m-muted: var(--muted, #566262); --m-line: var(--line, var(--border, #d5dede)); --m-hover: color-mix(in srgb, var(--accent, #1a7070) 14%, transparent); --m-accent: var(--accent, #1a7070);
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 1001; width: min(20rem, 88vw); overflow-y: auto;
   background: var(--m-bg); color: var(--m-fg); border-right: 1px solid var(--m-line); box-shadow: 4px 0 24px rgba(0, 0, 0, .25);
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding: .25rem 0 1rem; }
@@ -35,9 +36,4 @@
 .side-menu a[aria-current=page] { background: var(--m-hover); box-shadow: inset 3px 0 0 var(--m-accent); font-weight: 600; }
 .side-menu .hint { margin: .2rem 1rem; font-size: .85rem; color: var(--m-muted); }
 body.side-open { overflow: hidden; }
-@media (prefers-color-scheme: dark) {
-  .menu-btn { --m-fg: #e3ecec; --m-line: #3c4848; --m-hover: #243131; }
-  .side-menu { --m-bg: #141b1b; --m-fg: #e3ecec; --m-muted: #a3b2b2; --m-line: #2f3b3b; --m-hover: #243131; --m-accent: #7fd1cf; }
-  .side-menu a:focus-visible, .side-menu button:focus-visible, .menu-btn:focus-visible { outline-color: #ffbc75; }
-}
 @media print { .menu-btn, .side-menu, .side-shade { display: none !important; } }

@@ -352,14 +352,20 @@
     if (n) goTo(n.id);
     else { if (S.current) S.history.push(S.current); S.view = "finish"; render(true); }
   }
+  // Back from the finish screen goes to the first question still open, else to the last one seen; from there it
+  // retraces the questions in the order they were seen. From the list of questions it returns to the last one seen.
   function goBack() {
+    const ok = (q) => q && isOpen(q) && vis(q) === "shown";
+    const list = shown();
+    if (S.view !== "question") {
+      const missed = S.view === "finish" ? list.find((q) => !done(q)) : null;
+      const target = missed || (ok(byId(S.current)) ? byId(S.current) : list[list.length - 1]);
+      if (target) return goTo(target.id, false);
+    }
     while (S.history.length) {
       const id = S.history.pop();
-      const q = byId(id);
-      if (q && isOpen(q) && vis(q) === "shown" && id !== S.current) return goTo(id, false);
+      if (ok(byId(id)) && id !== S.current) return goTo(id, false);
     }
-    if (S.view !== "question" && S.current) return goTo(S.current, false);
-    const list = shown();
     const i = list.findIndex((q) => q.id === S.current);
     if (i > 0) goTo(list[i - 1].id, false);
   }

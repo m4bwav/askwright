@@ -66,7 +66,9 @@ PAGE_FILES.update({"/dashboard.js": ("dashboard.js", "text/javascript; charset=u
                    "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
                    "/project.js": ("project.js", "text/javascript; charset=utf-8"),
                    "/time.js": ("time.js", "text/javascript; charset=utf-8"),
-                   "/pager.js": ("pager.js", "text/javascript; charset=utf-8")})
+                   "/pager.js": ("pager.js", "text/javascript; charset=utf-8"),
+                   "/menu.js": ("menu.js", "text/javascript; charset=utf-8"),
+                   "/menu.css": ("menu.css", "text/css; charset=utf-8")})
 PAGE_FILES.update({f"/{n}": (n, "image/svg+xml") for n in ("favicon.svg", "favicon-sessions.svg", "favicon-project.svg")})
 MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"))
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
@@ -2034,6 +2036,28 @@ def project_links(rec):
     return links
 
 
+def menu_tools(hub):
+    """Other tools' pages for the side menu, only those that exist here. The /steer/ pages need the shared server."""
+    tools = []
+    if steerwright_script() or steerwright_url():
+        tools.append({"name": "steerwright", "url": "/go/steerwright", "note": "all projects"})
+    mod = steer_module() if hub else None
+    if mod:
+        tools.append({"name": "steerwright inbox", "url": "/steer/inbox", "note": "what waits on you"})
+        for name in ("chainwright", "grindwright"):
+            try:
+                if (mod.sib_home(name) / "index.html").is_file():
+                    tools.append({"name": name, "url": f"/steer/sib/{name}", "note": "status page"})
+            except Exception:
+                pass
+        try:
+            if mod.traffic_file():
+                tools.append({"name": "repo traffic", "url": "/steer/traffic", "note": "stars and downloads"})
+        except Exception:
+            pass
+    return {"tools": tools}
+
+
 def chain_runs(rec, limit=12):
     """chainwright runs (~/.chainwright/runs.json) whose file sits in one of the project's folders: sessions,
     time, tokens and dollars per run, newest first. Problems in words, never an empty list for a failed read."""
@@ -2730,6 +2754,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, remote_agent_state(st) if self.by else st)
                 except AskError as e:
                     return self.fail(400, str(e))
+            if path == "/api/menu":
+                return self.send_json(200, menu_tools(getattr(self.server, "dashboard", False)))
             if path == "/api/ping":
                 return self.send_json(200, {"ok": True, "pid": os.getpid(), "set_dir": str(self.ctx.set_dir), "version": VERSION,
                                             "dashboard": getattr(self.ctx, "dashboard", False)})

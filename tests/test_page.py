@@ -9,6 +9,8 @@ Skips with a message when Playwright or a branded browser is missing.
 
 import base64
 import json
+import urllib.error
+import urllib.request
 import os
 import shutil
 import subprocess
@@ -978,6 +980,56 @@ class FixturePageTests(PageCase):
         ctx.close()
         self.assertEqual(errs, [])
 
+class SideMenuTests(PageCase):
+    def test_menu_opens_lists_links_and_recent_and_closes(self):
+        p = self.open()
+        p.wait_for_function("document.querySelector('#set-title').textContent !== 'Loading the questions\u2026'")
+        title = p.inner_text("#set-title")
+        self.assertEqual(p.get_attribute("#menu-btn", "aria-expanded"), "false")
+        p.click("#menu-btn")
+        menu = p.locator("#side-menu")
+        menu.wait_for(state="visible")
+        self.assertEqual(p.get_attribute("#menu-btn", "aria-expanded"), "true")
+        for href in ("/sessions", "/sessions#projects", "/sessions#unconsumed"):
+            self.assertEqual(menu.locator('a[href="%s"]' % href).count(), 1, href)
+        self.assertEqual(menu.get_by_role("button", name="All questions").count(), 1)
+        recent = menu.locator("section:has(h2:text('Recent')) a")
+        self.assertTrue(recent.first.inner_text().startswith(title))
+        self.assertEqual(recent.first.get_attribute("aria-current"), "page")
+        p.wait_for_function("!document.querySelector('#side-menu').textContent.includes('Loading')")
+        self.axe("side menu open")
+        p.keyboard.press("o")  # single-key shortcuts stay off while the menu is open
+        self.assertTrue(menu.is_visible())
+        p.keyboard.press("Escape")
+        menu.wait_for(state="hidden")
+        self.assertEqual(p.evaluate("document.activeElement.id"), "menu-btn")
+        p.click("#menu-btn")
+        menu.get_by_role("button", name="All questions").click()
+        menu.wait_for(state="hidden")
+        self.assertEqual(self.errors, [])
+
+    def test_menu_api_lists_only_tools_that_exist(self):
+        with mock.patch.object(ask, "steerwright_script", return_value=None), mock.patch.object(ask, "steerwright_url", return_value=None):
+            self.assertEqual(ask.menu_tools(True), {"tools": []})
+        req = urllib.request.Request(self.url + "api/menu", headers={"X-Ask-Token": self.srv.token})
+        self.assertIn("tools", json.loads(urllib.request.urlopen(req, timeout=10).read()))
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(self.url + "api/menu", timeout=10)
+
+    def test_remote_menu_hides_the_owners_pages(self):
+        def add_flag(route):
+            r = route.fetch()
+            route.fulfill(response=r, body=json.dumps(dict(r.json(), remote=True)))
+        self.page.route("**/api/set", add_flag)
+        p = self.open()
+        p.wait_for_function("document.body.dataset.remote === '1'")
+        p.click("#menu-btn")
+        menu = p.locator("#side-menu")
+        menu.wait_for(state="visible")
+        self.assertEqual(menu.locator('a[href^="/sessions"]').count(), 0)
+        self.assertEqual(menu.locator("h2:text('Tools')").count(), 0)
+
+
 class RemotePageTests(PageCase):
     def test_remote_page_hides_links_to_the_owners_other_work(self):
         def add_flag(route):
@@ -1495,7 +1547,9 @@ class ListenPageTests(PageCase):
         line, icon = p.locator("#project-line").bounding_box(), home.locator("img").bounding_box()
         self.assertLessEqual(icon["x"] + icon["width"], line["x"])
         self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 1)
-        self.assertLess(abs(icon["x"] - p.locator("#set-title").bounding_box()["x"]), 1)
+        menu = p.locator("#menu-btn").bounding_box()  # the menu button leads the row, the icon follows it
+        self.assertLess(abs(menu["x"] - p.locator("#set-title").bounding_box()["x"]), 1)
+        self.assertLessEqual(menu["x"] + menu["width"], icon["x"])
         self.assertEqual(p.locator("#top-links a[href='/sessions'], #more-menu a[href='/sessions']").count(), 0)
         self.assertEqual(p.get_by_text("All sessions", exact=True).count(), 0)
 

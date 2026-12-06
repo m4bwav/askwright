@@ -1093,7 +1093,7 @@ class RemoteAccessTests(RemoteCase):
         self.assertEqual(self.remote("GET", "/")[0], 403)
 
     def test_routes_that_act_on_the_pc_are_refused(self):
-        for path in ("/sessions", "/projects/x", "/api/sessions", "/api/projects", "/api/project", "/api/ping"):
+        for path in ("/sessions", "/projects/x", "/api/sessions", "/api/projects", "/api/project", "/api/ping", "/api/menu"):
             self.assertEqual(self.remote("GET", path)[0], 403, path)
         for path in ("/api/open", "/api/open-ref", "/api/session-state", "/api/submit", "/api/retake"):
             self.assertEqual(self.remote("POST", path, {"path": "."})[0], 403, path)

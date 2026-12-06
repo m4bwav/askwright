@@ -57,6 +57,21 @@ cannot be reached, so All done can hand the answers straight back to the session
   (the hash folder changes with each VS Code update, so it is read from the file). Running those two directly keeps
   cmd.exe from reading `&` and `%` in the link.
 
+## Learned after release (2026-12-06)
+
+- **Open in terminal** (owner's request): offered only where All done could resume the session, so it never opens
+  a second copy of a running one. The prompt is passed as the first message rather than copied, since the button is
+  an explicit "continue there". On Windows, `CREATE_NEW_CONSOLE` runs `claude` directly; `wt.exe` was not used
+  because it splits its command line at `;`.
+- **Permission rules** (Claude Code docs, permissions page): `*` may sit anywhere in a rule and matches any text,
+  spaces included; a `PowerShell(...)` rule has the same shape and is separate from `Bash(...)`; rules expand no
+  variables (`${CLAUDE_PLUGIN_ROOT}` only works in hooks, MCP and similar fields); plugins cannot ship allow rules.
+  Quote stripping is not documented, so the README rules end in `ask.py*` with no space, which matches a quoted path.
+  Settings files hot-reload; `/permissions` shows what a session loaded.
+- **Draft hold**: a set posted with `gh-post` converts its pull request to a draft until `gh-applied`. An agent that
+  followed the old continue prompt never ran it, and the pull request stayed a draft after its work was done (fixed
+  in PR 144: the prompt now ends with the gh-applied step).
+
 ## Dead ends
 
 - A headless relay (`claude -p` calling SendMessage to the open session) was refused by the auto-mode permission

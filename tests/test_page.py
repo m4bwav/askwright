@@ -1358,6 +1358,25 @@ class ContinueAgentPageTests(PageCase):
         self.assertEqual(self.errors, [])
 
 
+    def test_open_in_terminal_unticks_the_box(self):
+        opened = []
+        p = mock.patch.object(ask, "open_in_terminal", lambda d, prompt: opened.append(prompt) or {"ok": True, "opened": True})
+        p.start()
+        self.addCleanup(p.stop)
+        p = self.finish({"ok": True, "available": True, "how": "resume", "terminal": "c16ce6d2-66d4-4d06-8503-eb755ba28fed",
+                         "detail": "All done resumes it."})
+        self.assertTrue(p.locator("#continue-agent").is_checked())
+        p.get_by_role("button", name="Open in terminal").click()
+        p.wait_for_selector("#toast:has-text('Opening the session in a terminal window')")
+        self.assertEqual(len(opened), 1)
+        self.assertIn("ask.py", opened[0])  # the continue prompt goes with it
+        self.assertFalse(p.locator("#continue-agent").is_checked())
+        p.get_by_role("button", name="All done").click()
+        p.wait_for_selector(".done-msg:has-text('Press Open in terminal below')")
+        self.assertNotIn("continue", self.last_done())  # the box was off: All done starts nothing
+        self.assertEqual(self.errors, [])
+
+
 class SkipOptionTests(PageCase):
     def test_skip_options_answer_without_a_note(self):
         # "Question irrelevant or obsolete" and "Won't answer" close a question; "Not sure" leaves it open.

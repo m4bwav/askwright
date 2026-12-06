@@ -316,3 +316,10 @@ Desktop is installed (the `claude://` link handler is registered on Windows, or 
 `POST /api/agent/desktop` (local only) hands `claude://resume?session=<id>` to the app through the system (no shell
 command line), which adopts the session. That link carries no prompt, so the button copies the prompt for the person
 to paste. Elsewhere, the page opens the link itself.
+
+When All done could resume the session (the second case above), the page also offers "Open in terminal" (`GET
+/api/agent` returns the id as `terminal`). `POST /api/agent/terminal` (local only) starts `claude --resume <id>
+"<prompt>"` in a terminal window of its own, in the session's folder: a new console on Windows, Terminal running a
+`.command` script on macOS, `x-terminal-emulator` elsewhere (the script reads the prompt from a file, so no shell
+parses it). It records `continued` with `how: "terminal"` and the page unticks the box, since All done would find the
+session busy. With no terminal to start, it returns the command to run, and the prompt is on the clipboard.

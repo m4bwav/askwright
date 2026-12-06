@@ -57,6 +57,32 @@ and link `skills/askwright` into the agent's skills folder:
 
 It needs Python 3.9 or later and nothing else. Use `python` on Windows and `python3` on macOS and Linux.
 
+### Let the agent run ask.py without asking you each time
+
+Claude Code asks before each `ask.py` command unless an allow rule covers it, and the continue prompt the page copies
+is a list of them. Plugins cannot ship allow rules, so add these to `permissions.allow` in your user settings
+(`~/.claude/settings.json`) or the project's `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(python *askwright*ask.py*)",
+      "Bash(python3 *askwright*ask.py*)",
+      "PowerShell(python *askwright*ask.py*)"
+    ]
+  }
+}
+```
+
+- Use wildcards rather than the full path: an installed plugin's path contains its version, so a rule naming the
+  path stops matching at the next update.
+- Leave no space before the last `*`: agents quote the path (`python "/path/ask.py" read ...`), and a rule ending in
+  `ask.py *` does not match the closing quote.
+- Claude Code's PowerShell tool on Windows needs its own `PowerShell(...)` rule; a `Bash(...)` rule does not cover it.
+- Claude Code reloads settings files when they change. `/permissions` lists the rules a session has; if one still
+  prompts, reload the VS Code window or start a new session.
+
 ## Quick start
 
 Ask your agent something like "put these three takes on a page and ask me which to keep". With the skill
@@ -73,6 +99,26 @@ installed it will write a set and serve it. By hand:
 
 The [wiki](https://github.com/m4bwav/askwright/wiki) has every command, lint rule, recipe and an FAQ;
 [schema.md](skills/askwright/references/schema.md) lists every field.
+
+## Continuing the agent
+
+After the last answer, the page's "Continue with agent" box hands the answers back to the Claude Code session that
+asked: a waiting agent picks them up, or "All done" resumes the session in the background. Buttons open it where you
+can watch: "Open in VS Code" (sessions started in VS Code), "Open in Claude Desktop" (when the app is installed) and
+"Open in terminal" (a new terminal window running `claude --resume` with the prompt). What to know:
+
+- A session inactive for 7 days is not resumed: other work has usually changed the project since. Copy the prompt
+  into a fresh session instead.
+- A background resume runs in the folder the session started in, which must be a folder you have trusted in Claude
+  Code. "Workspace not trusted" means: run `claude` in that folder once.
+- A VS Code window lists only its own folder's sessions, so askwright brings that folder's window forward first. A
+  session whose tab is already open is only brought forward, so the prompt is also on your clipboard.
+- On another device (remote mode) only the owner's login can continue the agent, and the page names no folder or
+  session there.
+- A set posted to a GitHub pull request with `ask.py gh-post` holds that pull request as a draft until
+  `ask.py gh-applied` reports the answers applied. The continue prompt says to run it.
+
+Details: [schema.md](skills/askwright/references/schema.md#continue-with-agent).
 
 ## One inbox for all sessions, one page per project
 

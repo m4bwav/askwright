@@ -6,6 +6,18 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.57.0
+
+### C-20261205-11 · 2026-12-05 · The question page's askwright icon sits left of the project name
+- because: user request
+- files: skills/askwright/scripts/page/index.html, skills/askwright/scripts/page/app.css, tests/test_page.py
+- The icon that links to all sessions comes before the project name instead of after it, centred on the name and lined up with the set title's left edge.
+
+### C-20261205-12 · 2026-12-05 · Links and buttons follow the askwright icon's teal; every page colour is a CSS variable
+- because: user request
+- files: skills/askwright/scripts/page/dashboard.css, skills/askwright/scripts/page/app.css, tests/test_ask.py, tests/test_page.py
+- Links, primary buttons, pressed toggles, the selected tab and the picked option use teal (#1a7070 light, #7fd1cf dark) instead of blue. dashboard.css had every colour written out, with seven dark-scheme blocks overriding rules one by one; it now sets its colours once as variables on :root for light and once for dark. app.css's last literal colours (shadows, the video backdrop, the paint checkerboard and cursor) are variables too, and the paint status no longer falls back from an undefined --warn. A test keeps literal colours out of both stylesheets' rules.
+
 ## 0.56.2
 
 ### C-20261205-10 · 2026-12-05 · The sessions and project tabs show the card icon too

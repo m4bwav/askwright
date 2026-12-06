@@ -546,6 +546,23 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(ico[:6], bytes([0, 0, 1, 0, 1, 0]))
         self.assertEqual(ico[22:], ask.icon_png(64))
 
+    def test_icon_png_draws_the_askwright_cards_icon(self):
+        # The shortcut icon is page/favicon.svg drawn in Python: teal square, white front card, teal question mark.
+        import zlib
+        size = 64
+        png = ask.icon_png(size)
+        raw = zlib.decompress(png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8])
+        def px(ux, uy):  # a point in the SVG's 32-unit box
+            x, y = int(ux * size / 32), int(uy * size / 32)
+            row = raw[y * (size * 4 + 1) + 1:(y + 1) * (size * 4 + 1)]
+            return tuple(row[x * 4:x * 4 + 4])
+        self.assertEqual(px(0.2, 0.2)[3], 0)                 # outside the rounded corner
+        self.assertEqual(px(4, 16), (0x1f, 0x7a, 0x7a, 255))  # the teal square
+        self.assertEqual(px(10, 24), (255, 255, 255, 255))    # the front card
+        self.assertEqual(px(16, 21.3), (0x1f, 0x7a, 0x7a, 255))  # the question mark's dot
+        svg = (Path(ask.__file__).parent / "page" / "favicon.svg").read_text(encoding="utf-8")
+        self.assertIn("#1f7a7a", svg)
+
     def test_shortcut_writes_a_launcher_that_opens_the_dashboard(self):
         with tempfile.TemporaryDirectory() as d:
             code, out = run_cli("shortcut", "--dir", d)

@@ -3035,23 +3035,67 @@ def emit(obj, code=None):
 
 
 def icon_png(size=64):
-    """The dashboard icon (green rounded square, three white lines) as PNG bytes, drawn with the standard library."""
+    """The askwright icon (a teal rounded square holding a stack of question cards, page/favicon.svg) as PNG bytes,
+    drawn with the standard library: each pixel averages 4 x 4 samples of the same shapes in the SVG's 32-unit box."""
+    import math
     import struct
     import zlib
-    k = size / 32
-    r = 8 * k
-    lines = [(9 * k, 23 * k, 10.5 * k), (9 * k, 23 * k, 16 * k), (9 * k, 18 * k, 21.5 * k)]
-    half = 1.3 * k
+    teal, white = (0x1f, 0x7a, 0x7a), (255, 255, 255)
+
+    def in_round_rect(x, y, x0, y0, w, h, r, turn=0.0, cx=0.0, cy=0.0):
+        if turn:  # undo the card's rotation about (cx, cy)
+            c, s_ = math.cos(-turn), math.sin(-turn)
+            x, y = cx + (x - cx) * c - (y - cy) * s_, cy + (x - cx) * s_ + (y - cy) * c
+        nx, ny = min(max(x, x0 + r), x0 + w - r), min(max(y, y0 + r), y0 + h - r)
+        return x0 <= x <= x0 + w and y0 <= y <= y0 + h and (x - nx) ** 2 + (y - ny) ** 2 <= r * r
+
+    def seg(x, y, a, b):
+        (ax, ay), (bx, by) = a, b
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+    # The question mark: an arc over the top, a curve down, a short stem (stroke 1.9), and a dot.
+    acx, acy, ar = 16.10, 13.93, 2.3
+    a0, a1 = math.atan2(14 - acy, 13.8 - acx), math.atan2(16 - acy, 17.1 - acx) + 2 * math.pi
+    ctrl = ((17.1, 16.0), (16.4, 16.4), (15.9, 16.8), (15.9, 17.7))
+    curve = [tuple((1 - t) ** 3 * ctrl[0][i] + 3 * (1 - t) ** 2 * t * ctrl[1][i] + 3 * (1 - t) * t * t * ctrl[2][i]
+                   + t ** 3 * ctrl[3][i] for i in (0, 1)) for t in (j / 6 for j in range(7))] + [(15.9, 18.0)]
+
+    def in_mark(x, y):
+        if math.hypot(x - 16, y - 21.3) <= 1.1:
+            return True
+        ang = math.atan2(y - acy, x - acx)
+        while ang < a0:
+            ang += 2 * math.pi
+        if ang <= a1 and abs(math.hypot(x - acx, y - acy) - ar) <= 0.95:
+            return True
+        return min(seg(x, y, curve[i], curve[i + 1]) for i in range(len(curve) - 1)) <= 0.95
+
+    cards = ((9, 7, math.radians(14), 16.5, 16, 0.45), (8.5, 7, math.radians(-10), 16, 16, 0.7), (8.5, 8, 0, 0, 0, 1.0))
+
+    def colour(x, y):
+        if not in_round_rect(x, y, 1, 1, 30, 30, 8):
+            return (0, 0, 0, 0)
+        rgb = teal
+        for x0, y0, turn, cx, cy, alpha in cards:
+            if in_round_rect(x, y, x0, y0, 15, 18, 2.5, turn, cx, cy):
+                rgb = tuple(round(w * alpha + c * (1 - alpha)) for w, c in zip(white, rgb))
+        return (teal if in_mark(x, y) else rgb) + (255,)
+
+    k, n = 32 / size, 4
     rows = []
-    for y in range(size):
+    for py in range(size):
         row = bytearray([0])
-        for x in range(size):
-            px, py = x + 0.5, y + 0.5
-            cx = min(max(px, r + k), size - r - k)
-            cy = min(max(py, r + k), size - r - k)
-            inside = (px - cx) ** 2 + (py - cy) ** 2 <= r * r
-            white = any((px - min(max(px, x0), x1)) ** 2 + (py - ly) ** 2 <= half * half for x0, x1, ly in lines)
-            row += bytes((255, 255, 255, 255) if inside and white else (0x3d, 0x7a, 0x4f, 255) if inside else (0, 0, 0, 0))
+        for px in range(size):
+            acc = [0, 0, 0, 0]
+            for sy in range(n):
+                for sx in range(n):
+                    r, g, b, a = colour((px + (sx + 0.5) / n) * k, (py + (sy + 0.5) / n) * k)
+                    acc = [acc[0] + r * a, acc[1] + g * a, acc[2] + b * a, acc[3] + a]
+            alpha = acc[3]
+            row += bytes((0, 0, 0, 0) if not alpha else (round(acc[0] / alpha), round(acc[1] / alpha), round(acc[2] / alpha),
+                                                        round(alpha / (n * n))))
         rows.append(bytes(row))
 
     def chunk(t, data):

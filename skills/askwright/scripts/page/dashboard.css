@@ -156,6 +156,9 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
   table.project-list td.title { flex: 1 0 100%; }
 }
 /* Project page */
+/* The askwright icon starts the breadcrumb: the link to all sessions. */
+.crumbs .home { display: inline-flex; vertical-align: middle; padding: .125rem; border-radius: .375rem; }
+.crumbs .home img { display: block; width: 1.5rem; height: 1.5rem; }
 .project-page h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .status { font-size: .9rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: #e1ebf7; color: #244b79; letter-spacing: .02em; }
 .status[data-status=needs-direction] { background: #fff0d6; color: #7a4100; }

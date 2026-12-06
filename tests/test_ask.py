@@ -36,6 +36,7 @@ def setUpModule():
     _env = mock.patch.dict(os.environ, {"ASKWRIGHT_HOME": _home.name, "ASKWRIGHT_PORT": "0"})
     _env.start()
     os.environ.pop("CLAUDE_CODE_SESSION_ID", None)  # run inside an agent, new would link sets to that session
+    os.environ.pop("CLAUDE_CODE_ENTRYPOINT", None)
 
 
 def tearDownModule():
@@ -2400,9 +2401,83 @@ class ContinueAgentTests(ServerCase):
         self.assertEqual((st["session"], st["restart"]), (copy, "abcdef12"))
 
 
+    def vscode_set(self):
+        data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+        data["agent_app"] = "vscode"
+        self.s.write(data)
+
+    def test_vscode_sessions_get_the_open_in_vscode_link(self):
+        self.assertNotIn("vscode", self.api("/api/agent")[1])  # a session that does not run in VS Code
+        self.vscode_set()
+        self.assertEqual(self.api("/api/agent")[1]["vscode"], SID)
+        self.running = [{"sessionId": SID, "kind": "interactive", "status": "idle", "name": "askwright-57", "pid": 7}]
+        ask._AGENT_LIST.update(t=0.0)
+        st = self.api("/api/agent")[1]  # open in its tab: the box is off, the link brings the tab forward
+        self.assertEqual((st["available"], st["vscode"]), (False, SID))
+        self.assertIn("Open in VS Code", st["detail"])
+        with mock.patch.object(ask, "claude_cli", lambda: None):
+            self.assertEqual(self.api("/api/agent")[1]["vscode"], SID)
+        old = time.time() - (ask.PENDING_DAYS + 1) * 86400
+        os.utime(self.transcript, (old, old))
+        self.assertNotIn("vscode", self.api("/api/agent")[1])  # VS Code could not find an old session either
+
+    def open_vscode(self, prompt="Continue P & 100% of it"):
+        runs = []
+
+        def fake_run(cmd, **kw):
+            runs.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        with mock.patch.object(ask, "vscode_cli", lambda: (["code-fake"], {})), \
+                mock.patch.object(ask, "VSCODE_FOCUS_SECONDS", 0), mock.patch.object(ask.subprocess, "run", fake_run):
+            st, out = self.api("/api/agent/vscode", {"prompt": prompt})
+        self.assertEqual(st, 200)
+        return out, runs
+
+    def test_open_in_vscode_brings_the_folder_forward_then_sends_the_link(self):
+        self.assertFalse(self.open_vscode()[0]["opened"])  # not a VS Code session
+        self.vscode_set()
+        out, runs = self.open_vscode()
+        self.assertTrue(out["opened"])
+        self.assertEqual(runs[0], ["code-fake", str(self.work)])  # the folder the session started in, first
+        self.assertEqual(runs[1][:2], ["code-fake", "--open-url"])
+        self.assertEqual(runs[1][2], "vscode://anthropic.claude-code/open?session=" + SID
+                         + "&prompt=Continue%20P%20%26%20100%25%20of%20it")
+        with mock.patch.object(ask, "vscode_cli", lambda: None):  # no command line: the page opens the link
+            out = self.api("/api/agent/vscode", {"prompt": "x"})[1]
+        self.assertEqual((out["opened"], out["link"].endswith("&prompt=x")), (False, True))
+
+    def test_open_in_vscode_frees_askwrights_own_background_session(self):
+        self.vscode_set()
+        self.done()
+        self.running = [{"sessionId": SID, "kind": "background", "status": "idle", "name": "bg", "pid": 7}]
+        ask._AGENT_LIST.update(t=0.0)
+        self.assertTrue(self.open_vscode()[0]["opened"])
+        cmds = [c[0][:2] for c in self.calls]
+        self.assertLess(cmds.index(["stop", "2cf188dd"]), cmds.index(["rm", "2cf188dd"]))
+        self.assertEqual(len(self.bg_calls()), 1)  # opening it in VS Code resumes nothing in the background
+
+    def test_vscode_cli_runs_code_exe_and_cli_js_not_code_cmd(self):
+        base = Path(self.home) / "VS Code"
+        (base / "bin").mkdir(parents=True)
+        (base / "abc" / "resources" / "app" / "out").mkdir(parents=True)
+        (base / "Code.exe").write_bytes(b"")
+        (base / "abc" / "resources" / "app" / "out" / "cli.js").write_bytes(b"")
+        cmd = base / "bin" / "code.cmd"
+        cmd.write_text('@echo off\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n'
+                       '"%~dp0..\\Code.exe" "%~dp0..\\abc\\resources\\app\\out\\cli.js" %*\r\n', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"ASKWRIGHT_CODE": str(cmd)}):
+            argv, env = ask.vscode_cli()
+        self.assertEqual([Path(a).name for a in argv], ["Code.exe", "cli.js"])
+        self.assertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+        cmd.write_text("@echo off\r\nsomething else %*\r\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"ASKWRIGHT_CODE": str(cmd)}):
+            self.assertIsNone(ask.vscode_cli())  # an unknown launcher is not run through cmd.exe
+
+
 class ContinueAgentRemoteTests(RemoteCase):
     def test_remote_people_cannot_see_or_start_the_agent(self):
         self.assertEqual(self.remote("GET", "/api/agent")[0], 403)
+        self.assertEqual(self.remote("POST", "/api/agent/vscode", {"prompt": "x"})[0], 403)
         with mock.patch.object(ask, "continue_agent") as cont:
             self.assertEqual(self.remote("POST", "/api/event", {"type": "done", "continue": True})[0], 200)
         cont.assert_not_called()
@@ -2431,9 +2506,18 @@ class ContinueAgentCliTests(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertIsNone(data)
 
+    def test_new_records_a_vscode_session(self):
+        vs = {"CLAUDE_CODE_SESSION_ID": SID, "CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
+        self.assertEqual(self.new(env=vs)[1]["agent_app"], "vscode")
+        self.assertNotIn("agent_app", self.new(env={"CLAUDE_CODE_SESSION_ID": SID, "CLAUDE_CODE_ENTRYPOINT": "cli"})[1])
+        self.assertEqual(self.new("--agent-session", SID, "--agent-app", "vscode")[1]["agent_app"], "vscode")
+        self.assertNotIn("agent_app", self.new(env={"CLAUDE_CODE_ENTRYPOINT": "claude-vscode"})[1])  # no session
+
     def test_lint_checks_agent_session(self):
         self.assertIn("agent-session", lint(lambda d: d.update(agent_session="x"))[0])
         self.assertNotIn("agent-session", lint(lambda d: d.update(agent_session=SID))[0])
+        self.assertIn("agent-app", lint(lambda d: d.update(agent_app="emacs"))[0])
+        self.assertNotIn("agent-app", lint(lambda d: d.update(agent_app="vscode"))[0])
 
     def test_run_claude_drops_the_agent_identity_and_flattens_cmd_arguments(self):
         seen = {}

@@ -17,6 +17,7 @@ A set is one folder holding `questions.json`. The server writes `answers.json`, 
 | `session` | no | Session name or id, as text, so separate sessions of one product are distinguishable. |
 | `working_dir` | no | The folder the set was created from (`ask.py new` records it). Only sets with it appear in `ask.py pending`. |
 | `agent_session` | no | The Claude Code session id of the agent that asked (`ask.py new` records `$CLAUDE_CODE_SESSION_ID`, or `--agent-session ID`). Lets "Continue with agent" resume that session: see "Continue with agent". |
+| `agent_app` | no | `vscode` when that session runs in Claude Code's VS Code extension (`ask.py new` records it from `$CLAUDE_CODE_ENTRYPOINT`, or `--agent-app vscode`). Adds the finish screen's "Open in VS Code" button. |
 | `back_link` | no | `{"url": "http(s)://...", "label": "..."}`: a link in the top bar back to the project's own review page (a pick page, a contact sheet), beside "All sessions". `ask.py new --back-link URL LABEL` sets it. |
 | `project` | yes | The project the questions are for, a placeholder name if need be (lint error without it; older sets read as "Unsorted"): a name, or `{"name": "...", "path": "..."}`. Shown in the top bar, above every question and on the session card. `ask.py new --project NAME [--project-description TEXT] [--project-path DIR]` sets it and refuses to run without it; a project with no record yet needs the description. |
 | `continue_prompt` | no | Text the "Copy continue prompt" button copies (top bar and session card). Without it the button copies a default: read the answers with `ask.py read` (absolute paths), evaluate them against your guesses, act, close. The page adds the answer counts at the moment of copying. When a `*continue-prompt*.md` or `*next-session-prompt*.md` exists in `ai-docs/plans/`, `plans/` or the folder itself (project path, project dirs, or the set folder and three parents), the newest one is appended as a last line `Execute <absolute path>`, ready to paste into a new session. `ask.py new --continue-prompt TEXT` or `--continue-prompt-file FILE`. |
@@ -294,3 +295,16 @@ points at the set and never carries answer text; the session keeps its own permi
 `continue-failed`, releases the claim and leaves the set in `ask.py pending`; a success records `continued` and
 writes `wake/resumed.json`. Unticked, `status --wait-done --claim` returns `claimed: false` with reason
 `person-continues`, so a waiting agent does not continue: the person does, with the copied prompt.
+
+A set whose `agent_app` is `vscode` also gets an "Open in VS Code" button beside "Copy prompt to continue", while
+the session's transcript is under 30 days old (`GET /api/agent` returns its id as `vscode`), whether the box is
+ticked or not. Claude Code's VS Code extension handles `vscode://anthropic.claude-code/open?session=<id>&prompt=<text>`:
+it resumes the session in a tab with the prompt typed in, for the person to send. A window lists only the sessions
+of its own folder (another folder's session opens as a new one), and a link goes to the window last in front, so
+the page posts the prompt to `POST /api/agent/vscode` (local only). The server runs VS Code's command line twice,
+first `code <folder the session started in>`, which brings that folder's window to the front, then
+`code --open-url <link>`. On Windows it runs the `Code.exe` and `cli.js` that `code.cmd` names, not `code.cmd`
+itself, so cmd.exe never reads the link. Without VS Code's command line (`ASKWRIGHT_CODE` or `code` on the PATH)
+it returns the link and the page opens it. A session whose tab is already open is only brought to the front, so
+the button also copies the prompt. A background session askwright holds is first stopped and taken off the
+background list, so VS Code does not open a copy.

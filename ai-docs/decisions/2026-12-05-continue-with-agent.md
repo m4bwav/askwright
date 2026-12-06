@@ -15,6 +15,9 @@ cannot be reached, so All done can hand the answers straight back to the session
 - **askwright restarts only a background session it resumed itself for this set, and only while it is idle.**
 - **The prompt is the set's continue prompt** (pointers to the set, no answer text); the session keeps its own
   permission mode, and askwright passes no permission flag.
+- **Open in VS Code (owner's follow-up the same day).** A set made from the VS Code extension gets a button that
+  opens the session through the extension's own link, `vscode://anthropic.claude-code/open?session=&prompt=`. This
+  covers the common case the box cannot: the session is open in a tab and not waiting.
 - **Unticked means the person continues.** A waiting agent's `--claim` returns `person-continues`; `ask.py read`
   still claims, so `pending` stops listing the set once the agent reads it.
 
@@ -33,6 +36,19 @@ cannot be reached, so All done can hand the answers straight back to the session
   waiting for its `pid` to clear, then `claude rm` (which keeps the conversation), resumes under the same id. Proven
   end to end over three rounds with a throwaway session.
 - A resumed background session keeps running (idle) after it answers.
+- Commands an agent runs from the VS Code extension see `CLAUDE_CODE_ENTRYPOINT=claude-vscode`.
+- The VS Code extension (2.1.337, read from its `extension.js`) registers a URI handler. `/open?session=<id>&prompt=`
+  resumes the session in a tab and fills its input box without sending ("Prompt from an external link. Review it
+  before you send it."). For a session already in a tab or the sidebar it only reveals it and says "Session is
+  already open. Your prompt was not applied — enter it manually." `/install-plugin?plugin=` is the other path.
+- A window resumes only sessions in its own folder's list. A link to another folder's session opens a new session:
+  "Couldn't open that session here, so this is a new one. If it belongs to another folder, open that folder and use
+  the link again." A link goes to the window last in front, so askwright runs `code <folder>` first (it brings that
+  folder's window forward, or opens one), waits 2 seconds, then `code --open-url`. The first test link, sent with
+  no folder step, hit exactly that message.
+- `code.cmd` on Windows sets `ELECTRON_RUN_AS_NODE=1` and runs `Code.exe` with `<hash>\resources\app\out\cli.js`
+  (the hash folder changes with each VS Code update, so it is read from the file). Running those two directly keeps
+  cmd.exe from reading `&` and `%` in the link.
 
 ## Dead ends
 

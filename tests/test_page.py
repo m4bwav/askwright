@@ -1132,6 +1132,28 @@ class ContinueAgentPageTests(PageCase):
         self.assertIs(self.last_done()["continue"], False)
         self.assertEqual(self.errors, [])
 
+    def test_open_in_vscode_opens_the_session_with_the_prompt(self):
+        sid = "c16ce6d2-66d4-4d06-8503-eb755ba28fed"
+        sent = []
+        p = mock.patch.object(ask, "open_in_vscode", lambda d, prompt: sent.append(prompt) or {"ok": True, "opened": True})
+        p.start()
+        self.addCleanup(p.stop)
+        p = self.finish({"ok": True, "available": False, "vscode": sid, "detail": "It is open in its tab."})
+        btn = p.get_by_role("button", name="Open in VS Code")
+        self.assertTrue(btn.is_visible())
+        btn.click()
+        p.wait_for_selector("#toast:has-text('Opening the session in VS Code')")
+        self.assertIn(str(ask.load_set(self.dir)[0].name), sent[0])  # the continue prompt, pointing at the set
+        p.get_by_role("button", name="All done").click()
+        p.wait_for_selector(".done-msg:has-text('Press Open in VS Code below')")
+        self.axe("finish with Open in VS Code")
+        self.assertEqual(self.errors, [])
+
+    def test_no_vscode_link_for_other_sessions(self):
+        p = self.finish({"ok": True, "available": True, "how": "resume", "detail": "All done resumes it."})
+        self.assertTrue(p.locator("#open-vscode").is_hidden())
+        self.assertEqual(self.errors, [])
+
 
 class SkipOptionTests(PageCase):
     def test_skip_options_answer_without_a_note(self):

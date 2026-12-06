@@ -563,6 +563,15 @@ class ShortcutTests(unittest.TestCase):
         svg = (Path(ask.__file__).parent / "page" / "favicon.svg").read_text(encoding="utf-8")
         self.assertIn("#1f7a7a", svg)
 
+    def test_stylesheets_keep_every_colour_in_variables(self):
+        # A colour is written once, in a :root block (light, or dark under prefers-color-scheme); rules use var().
+        import re
+        colour = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|\b(?:white|black|red|blue|green|gray|grey)\b(?!-)")
+        for name in ("app.css", "dashboard.css"):
+            css = (Path(ask.__file__).parent / "page" / name).read_text(encoding="utf-8")
+            rules = re.sub(r":root\s*\{[^}]*\}", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+            self.assertEqual(colour.findall(rules), [], name)
+
     def test_shortcut_writes_a_launcher_that_opens_the_dashboard(self):
         with tempfile.TemporaryDirectory() as d:
             code, out = run_cli("shortcut", "--dir", d)

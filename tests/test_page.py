@@ -232,6 +232,18 @@ class DashboardPageTests(PageCase):
         self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
         self.assertEqual(self.errors, [])
 
+    def test_links_and_buttons_follow_the_teal_icon(self):
+        # Links, the Open questions button and the pressed view take the icon's teal, from CSS variables, in both schemes.
+        for scheme, accent in (("light", "rgb(26, 112, 112)"), ("dark", "rgb(127, 209, 207)")):
+            self.page.emulate_media(color_scheme=scheme)
+            p = self.open()
+            p.wait_for_selector("#views button[aria-pressed=true]:not([disabled])")
+            got = p.evaluate("""() => {
+              const a = document.createElement("a"); a.href = "#"; a.textContent = "x"; document.querySelector("main").append(a);
+              const bg = s => getComputedStyle(document.querySelector(s)).backgroundColor;
+              return [getComputedStyle(a).color, bg("button.open"), bg("#views button[aria-pressed=true]")]; }""")
+            self.assertEqual(got, [accent] * 3, scheme)
+
     def test_columns_sort_newest_first_by_default(self):
         for folder, when in ((self.dir, "2026-01-01T00:00:00Z"), (self.other, "2026-06-01T00:00:00Z")):
             _, data = ask.load_set(folder)
@@ -644,6 +656,12 @@ class GenericPageTests(PageCase):
         t0 = v.evaluate("v => v.currentTime")
         v.evaluate("v => { v.muted = true; return v.play(); }")
         p.wait_for_function("t => document.querySelector('.media video').currentTime > t + 0.2", arg=t0)
+
+    def test_primary_button_follows_the_teal_icon(self):
+        for scheme, accent in (("light", "rgb(26, 112, 112)"), ("dark", "rgb(127, 209, 207)")):
+            self.page.emulate_media(color_scheme=scheme)
+            p = self.open()
+            self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#btn-next')).backgroundColor"), accent, scheme)
 
     def test_axe_each_screen_both_themes(self):
         for scheme in ("light", "dark"):

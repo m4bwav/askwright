@@ -582,12 +582,17 @@ def next_prompt_path(d, data):
 def continue_prompt(d, data):
     """The text the page's "Copy continue prompt" button copies: the set's own, or one made from the set.
     The page appends the answer counts at the moment of copying, then the next_prompt Execute line."""
-    own = data.get("continue_prompt")
-    if isinstance(own, str) and own.strip():
-        return own.strip()
-    proj = project_of(data)
     me = Path(__file__).resolve()
     py = "python" if os.name == "nt" else "python3"
+    gh = github_of(d) or {}
+    # A set posted with gh-post holds its pull request as a draft until gh-applied says the answers are applied.
+    applied = (f'\nThis set is posted on GitHub ({gh["repo"]}#{gh["number"]}). After pushing the work that acts on the '
+               f'answers, run {py} "{me}" gh-applied "{d}" --commit <sha>: it says so on the thread and takes a pull '
+               f'request askwright held as a draft out of draft.') if gh.get("repo") and gh.get("number") else ""
+    own = data.get("continue_prompt")
+    if isinstance(own, str) and own.strip():
+        return own.strip() + applied
+    proj = project_of(data)
     title = data.get("title") or Path(d).name
     name = proj["name"] if proj else title
     where = f" (project folder: {proj['path']})" if proj and proj["path"] else ""
@@ -601,7 +606,7 @@ def continue_prompt(d, data):
             f'{py} "{me}" close "{d}" <qid>.\n'
             f'4. If new questions come up, add them to the set ({py} "{me}" add "{d}" <file>) instead of guessing.\n'
             f'5. Record that the answers were used, or the set stays on the unprocessed list: '
-            f'{py} "{me}" consume "{d}" --by <session> --note "<what you did with them>".')
+            f'{py} "{me}" consume "{d}" --by <session> --note "<what you did with them>".' + applied)
 
 
 # ---- media paths

@@ -2429,6 +2429,18 @@ class SweepTests(unittest.TestCase):
         s = self.make({}, days=0)
         self.assertIn(" consume ", ask.continue_prompt(s.dir, ask.load_set(s.dir)[1]))
 
+    def test_continue_prompt_of_a_github_set_says_gh_applied(self):
+        # A set posted with gh-post held its pull request as a draft; agents following the prompt never released it.
+        s = self.make({}, days=0)
+        self.assertNotIn("gh-applied", ask.continue_prompt(s.dir, ask.load_set(s.dir)[1]))
+        (s.dir / "github.json").write_text(json.dumps({"repo": "o/r", "number": 7}), encoding="utf-8")
+        text = ask.continue_prompt(s.dir, ask.load_set(s.dir)[1])
+        self.assertIn("o/r#7", text)
+        self.assertIn(" gh-applied ", text)
+        data = ask.load_set(s.dir)[1]
+        data["continue_prompt"] = "Run the chain."
+        self.assertTrue(ask.continue_prompt(s.dir, data).startswith("Run the chain.\nThis set is posted on GitHub"))
+
     def test_set_with_no_project_groups_under_no_project(self):
         s = self.make({"music": {"choice": "tone"}}, mutate=lambda d: d.pop("project", None))
         out = Path(self.home) / "p.md"

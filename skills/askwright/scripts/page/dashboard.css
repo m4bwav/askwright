@@ -55,14 +55,15 @@ table.sessions tbody:first-of-type tr.row td { border-top: 0; }
 tr.row:hover td { background: var(--row-hover); }
 td.title { width: 52%; }
 .sort { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; text-transform: inherit; letter-spacing: inherit; }
-.sort:hover { text-decoration: underline; }
+/* Only the words underline on hover, never the arrow or chevron beside them. */
+.sort:hover .label, .toggle:hover .name { text-decoration: underline; }
 .sort:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .sort .arrow { font-size: .7rem; }
 td.updated, td.action { white-space: nowrap; }
 td.action { text-align: right; }
 td.action button { min-height: 36px; padding: 6px 14px; }
 .toggle { border: 0; background: none; padding: 6px 0; min-height: 36px; text-align: left; font-weight: 650; display: inline-flex; gap: 8px; align-items: baseline; color: inherit; }
-.toggle:hover { background: none; text-decoration: underline; }
+.toggle:hover { background: none; }
 .chev { display: inline-block; width: 1em; color: var(--muted); }
 .badge { margin-left: 10px; font-size: .78rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--badge-bg); color: var(--badge-fg); white-space: nowrap; }
 .badge.done { background: var(--done-bg); color: var(--done-fg); }
@@ -191,6 +192,9 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 .stale-warning { margin: .5rem 0; padding: .5rem .75rem; border-left: 4px solid var(--stale); background: color-mix(in srgb, var(--stale) 12%, transparent); }
 .unconsumed-list tr.stale td.num { color: var(--stale); font-weight: 600; }
 #unconsumed > button { margin-bottom: .75rem; }
+/* The buttons sit in a box inside the cell, so the cell stays a table cell and fills with the row's hover colour. */
+.unconsumed-list td.action { white-space: normal; }
+.row-actions { display: inline-flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; vertical-align: middle; }
 .running { margin: 1rem 0; }
 .agent { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
 .agent.live { border-left: 4px solid var(--live); }

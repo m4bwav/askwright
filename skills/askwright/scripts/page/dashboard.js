@@ -80,13 +80,13 @@ function render() {
     th.scope = "col";
     const on = sort.key === key;
     th.setAttribute("aria-sort", on ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
-    const button = node("button", label, "sort");
+    const button = node("button", "", "sort");
     button.type = "button";
     button.dataset.focus = `sort:${key}`;
     button.dataset.sort = key;
     const arrow = node("span", on ? (sort.dir === "asc" ? "▲" : "▼") : "", "arrow");
     arrow.setAttribute("aria-hidden", "true");
-    button.append(arrow);
+    button.append(node("span", label, "label"), arrow);
     button.addEventListener("click", () => setSort(key));
     th.append(button);
     head.append(th);
@@ -351,7 +351,8 @@ function renderUnconsumed() {
     const read = node("td", "", "updated");
     if (row.read_at) read.append(askTime.el(row.read_at, ""));
     else read.textContent = "never";
-    const action = node("td", "", "actions");
+    const action = node("td", "", "action");
+    const buttons = node("div", "", "row-actions");
     const copy = node("button", "Copy consume command");
     copy.type = "button";
     copy.addEventListener("click", async () => {
@@ -372,7 +373,8 @@ function renderUnconsumed() {
         document.querySelector("#action-status").textContent = `Could not dismiss: ${error.message}`;
       }
     });
-    action.append(copy, dismiss);
+    buttons.append(copy, dismiss);
+    action.append(buttons);
     tr.append(title, node("td", row.project ? row.project.name : "", ""), node("td", String(row.answered || 0), "num"),
       node("td", `${row.waiting_days} days`, "num"), read, action);
     body.append(tr);

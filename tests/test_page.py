@@ -181,6 +181,16 @@ class DashboardPageTests(PageCase):
         p.click("#tab-projects")
         p.wait_for_selector("#projects .status:has-text('Needs direction')")
 
+    def test_hover_underlines_only_the_words(self):
+        p = self.page
+        p.goto(self.url + "sessions")
+        p.wait_for_selector("#sessions .toggle")
+        line = "s => getComputedStyle(document.querySelector(s)).textDecorationLine"
+        for button, words in (("#sessions .toggle", "#sessions .toggle .name"), ("#sessions .sort", "#sessions .sort .label")):
+            p.locator(button).first.hover()
+            self.assertEqual(p.evaluate(line, button), "none", button)  # the arrow or chevron gets no underline
+            self.assertEqual(p.evaluate(line, words), "underline", words)
+
     def test_unconsumed_tab_lists_read_unused_sets(self):
         ask.append_event(self.other, {"type": "answer"})
         ask.log_use(self.other, "read", "s1")
@@ -190,6 +200,12 @@ class DashboardPageTests(PageCase):
         self.assertEqual(p.locator("#tab-unconsumed").inner_text(), "Unprocessed (1)")
         self.assertEqual(p.locator("#unconsumed tbody strong").all_inner_texts(), ["Site review"])
         self.assertTrue(p.locator("#stale-warning").is_hidden())  # answered just now: no week warning
+        # The action cell stays a table cell, so a hovered row is one colour from edge to edge.
+        p.locator("#unconsumed tbody tr.row").hover()
+        cells = p.evaluate("""() => [...document.querySelectorAll('#unconsumed tbody tr.row td')]
+            .map(td => [getComputedStyle(td).display, getComputedStyle(td).backgroundColor])""")
+        self.assertEqual({d for d, _ in cells}, {"table-cell"})
+        self.assertEqual(len({bg for _, bg in cells}), 1)
         ask.log_use(self.other, "consumed", "s1", "used")
         p.reload()
         p.wait_for_selector("#unconsumed .empty")

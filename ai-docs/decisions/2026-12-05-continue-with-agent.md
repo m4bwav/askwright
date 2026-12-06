@@ -63,6 +63,10 @@ cannot be reached, so All done can hand the answers straight back to the session
   a second copy of a running one. The prompt is passed as the first message rather than copied, since the button is
   an explicit "continue there". On Windows, `CREATE_NEW_CONSOLE` runs `claude` directly; `wt.exe` was not used
   because it splits its command line at `;`.
+- **Smoother prompt openers, checked (owner asked)**: Claude Desktop 18.35363's link handler reads only `session`
+  from `claude://resume` (it imports the CLI session and opens it); the only link that takes a prompt, `code/new?q=`,
+  starts a new session. The VS Code extension fills the prompt and asks the person to review it before sending. So
+  the copy-and-paste step stays for Desktop and for a VS Code tab that is already open, until those apps add a way.
 - **Permission rules** (Claude Code docs, permissions page): `*` may sit anywhere in a rule and matches any text,
   spaces included; a `PowerShell(...)` rule has the same shape and is separate from `Bash(...)`; rules expand no
   variables (`${CLAUDE_PLUGIN_ROOT}` only works in hooks, MCP and similar fields); plugins cannot ship allow rules.

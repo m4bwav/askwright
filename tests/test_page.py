@@ -1258,15 +1258,16 @@ class ListenPageTests(PageCase):
         self.wait_saved()
         self.assertEqual(p.locator(".bench-label").all_inner_texts(), ["Left (Take 2)", "Right (Take 5)"])
 
-    def test_askwright_icon_right_of_the_project_name_replaces_all_sessions(self):
+    def test_askwright_icon_left_of_the_project_name_replaces_all_sessions(self):
         p = self.open()
         home = p.locator("#home-link")
         self.assertEqual(home.get_attribute("href"), "/sessions")
         self.assertEqual(home.get_attribute("aria-label"), "All sessions")
         self.assertTrue(home.is_visible())
-        line, icon = p.locator("#project-line").bounding_box(), home.bounding_box()
-        self.assertGreaterEqual(icon["x"], line["x"] + line["width"])
-        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 4)
+        line, icon = p.locator("#project-line").bounding_box(), home.locator("img").bounding_box()
+        self.assertLessEqual(icon["x"] + icon["width"], line["x"])
+        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 1)
+        self.assertLess(abs(icon["x"] - p.locator("#set-title").bounding_box()["x"]), 1)
         self.assertEqual(p.locator("#top-links a[href='/sessions'], #more-menu a[href='/sessions']").count(), 0)
         self.assertEqual(p.get_by_text("All sessions", exact=True).count(), 0)
 

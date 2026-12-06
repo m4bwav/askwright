@@ -70,10 +70,11 @@ kbd {
   text-transform: uppercase; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 a.project-line:hover { color: var(--accent); text-decoration: underline; }
-/* The askwright icon right of the project name: the way back to all sessions. */
+/* The askwright icon left of the project name, centred on it: the way back to all sessions. The negative left
+   margin lines the picture up with the set title below. */
 .project-row { display: flex; align-items: center; gap: .4rem; min-width: 0; }
 .project-row .project-line { flex: 0 1 auto; min-width: 0; }
-.home-link { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; margin: -.25rem 0; border-radius: .375rem; }
+.home-link { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; margin: -.25rem -.125rem -.25rem -.1875rem; border-radius: .375rem; }
 .home-link img { display: block; width: 1.125rem; height: 1.125rem; }
 .home-link:hover { background: var(--surface); }
 .home-link[hidden] { display: none; }

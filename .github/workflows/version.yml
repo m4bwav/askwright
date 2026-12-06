@@ -1,6 +1,8 @@
 # On a push to main that brings change files (changes/*.md), fold them into CHANGELOG.md under the next version,
-# set that version in plugin.json and ask.py, and push it as one commit. Pull requests never edit the version, so
-# they never conflict on it. A push made with GITHUB_TOKEN starts no other workflow, so this cannot loop.
+# set that version in plugin.json and ask.py, push it as one commit, tag that commit vX.Y.Z and publish the release.
+# Pull requests never edit the version, so they never conflict on it. A push made with GITHUB_TOKEN starts no other
+# workflow, so this cannot loop, and the tag push does not start release.yml on its own: the release job below
+# calls it.
 name: version
 on:
   push:
@@ -14,6 +16,8 @@ concurrency:
 jobs:
   next-version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,7 +28,7 @@ jobs:
       - name: fold changes/ into CHANGELOG.md and set the next version
         id: bump
         run: python scripts/bump.py --release >> "$GITHUB_OUTPUT"
-      - name: commit and push to main
+      - name: commit and push to main, then tag the commit
         if: steps.bump.outputs.version != ''
         env:
           VERSION: ${{ steps.bump.outputs.version }}
@@ -34,3 +38,11 @@ jobs:
           git add -A
           git commit -m "Version $VERSION"
           git push origin HEAD:main
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+  release:
+    needs: next-version
+    if: needs.next-version.outputs.version != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v${{ needs.next-version.outputs.version }}

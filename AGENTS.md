@@ -36,8 +36,9 @@ repository root: RESEARCH, CHANGELOG, LEARNINGS, TESTS, `evals/evals.json`, MAIN
   a blank line, then its CHANGELOG entry ([changes/README.md](changes/README.md)). On merge, the `version` workflow
   runs `python scripts/bump.py --release`, which sets the next version in `.claude-plugin/plugin.json` and `VERSION`
   in `ask.py`, moves the entries under its heading and pushes one commit to main. `python scripts/bump.py` with no
-  argument checks the copies agree and the change files are well formed (CI runs it). Tag `vX.Y.Z` on that commit
-  to release; the release workflow checks the tag against the manifest.
+  argument checks the copies agree and the change files are well formed (CI runs it). The same workflow then tags
+  that commit `vX.Y.Z` and runs the release workflow, which checks the tag against the manifest, runs the tests and
+  publishes the GitHub release with the zip. Do not tag or release by hand.
 - After pushing a pull request, watch its checks (`gh pr checks N --watch`) and fix a red run before ending the
   session; never leave a pushed PR unwatched.
 - Work on `main` through pull requests; delete merged branches.

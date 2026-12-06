@@ -324,6 +324,42 @@ class DashboardPageTests(PageCase):
         self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
         self.assertEqual(self.errors, [])
 
+    def test_working_on_a_set_does_not_move_it_until_a_header_is_pressed(self):
+        def stamp(folder, when):
+            _, data = ask.load_set(folder)
+            data["updated"] = when
+            for q in data["questions"]:
+                q["updated"] = when
+            ask.write_json_atomic(folder / "questions.json", data)
+        stamp(self.dir, "2026-01-01T00:00:00Z")
+        stamp(self.other, "2026-06-01T00:00:00Z")
+        p = self.open()
+        names = lambda: p.locator("#sessions .name").all_text_contents()
+        self.assertEqual(names(), ["Site review", "Film review"])
+        stamp(self.dir, "2026-07-01T00:00:00Z")  # Film review is worked on: it is now the newest
+        p.locator("#refresh").click()
+        p.wait_for_function("document.querySelector('#sessions').getAttribute('aria-busy') !== 'true'")
+        self.assertEqual(names(), ["Site review", "Film review"], "a poll keeps the order shown")
+        p.goto(self.url + "projects/test-project")
+        p.go_back()
+        p.wait_for_selector("#sessions tbody")
+        self.assertEqual(names(), ["Site review", "Film review"], "coming back keeps the order shown")
+        p.click("[data-sort=updated]")
+        p.click("[data-sort=updated]")
+        self.assertEqual(names(), ["Film review", "Site review"], "pressing a header sorts afresh")
+        fresh = self.ctx.new_page()
+        fresh.goto(self.url)
+        fresh.wait_for_selector("#sessions tbody")
+        self.assertEqual(fresh.locator("#sessions .name").all_text_contents(), ["Film review", "Site review"])
+        fresh.close()
+        # A set never shown goes in front of the first shown set that follows it in the sorted order.
+        keep = lambda items: p.evaluate("items => askKeepOrder('t', items, x => x)", items)
+        self.assertEqual(keep(["a", "b", "c"]), ["a", "b", "c"])
+        self.assertEqual(keep(["c", "a", "b"]), ["a", "b", "c"])
+        self.assertEqual(keep(["d", "c", "a", "x", "b"]), ["a", "x", "b", "d", "c"])
+        self.assertEqual(keep(["b", "y"]), ["b", "y"])
+        self.assertEqual(self.errors, [])
+
     def test_done_set_quick_action_copies_prompt(self):
         self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.url.rstrip("/"))
         p = self.open()
@@ -602,6 +638,31 @@ class DashboardPageTests(PageCase):
         p.locator("#sets .pager").get_by_role("button", name="Next").click()
         p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
         self.assertIn("sets-page=2", p.url)
+
+    def test_project_sets_keep_the_order_shown(self):
+        state = {"flip": False}
+        def handler(route):
+            proj = self.project(3)
+            if state["flip"]:  # Set 2 was worked on and the server now lists it first
+                proj["sets"].reverse()
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "project": proj}))
+        p = self.page
+        p.route("**/api/project?*", handler)
+        p.goto(self.url + "projects/reel")
+        p.wait_for_selector("#sets .set-card")
+        titles = lambda: p.locator("#sets .set-title").all_text_contents()
+        self.assertEqual(titles(), ["Set 0", "Set 1", "Set 2"])
+        state["flip"] = True
+        p.reload()
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(titles(), ["Set 0", "Set 1", "Set 2"])
+        fresh = self.ctx.new_page()
+        fresh.route("**/api/project?*", handler)
+        fresh.goto(self.url + "projects/reel")
+        fresh.wait_for_selector("#sets .set-card")
+        self.assertEqual(fresh.locator("#sets .set-title").all_text_contents(), ["Set 2", "Set 1", "Set 0"])
+        fresh.close()
+        self.assertEqual(self.errors, [])
 
     def test_breadcrumb_ends_with_this_project_and_no_grindwright_link(self):
         # A bare "grindwright" link right after "Projects" read as the name of the current project.

@@ -80,7 +80,9 @@ function render() {
   tabTitle();
   const focused = document.activeElement.dataset.focus;
   const term = search.value.trim().toLowerCase();
-  const inView = rows.filter(row => (row.state || "inbox") === view);
+  // Sorted, then kept in the order this tab showed it: answering a set does not move it until a header is pressed.
+  const ordered = askKeepOrder("sessions", rows.slice().sort(compare), row => row.id);
+  const inView = ordered.filter(row => (row.state || "inbox") === view);
   // Unavailable sessions (moved or deleted folders, unreadable sets) stay hidden until asked for.
   const broken = inView.filter(row => row.error).length;
   document.querySelector("#broken-count").textContent = broken;
@@ -92,7 +94,6 @@ function render() {
     [row.title, row.path, row.context, row.product, row.session, row.asked_by, row.error,
       row.project && row.project.name, row.project && row.project.path]
       .join(" ").toLowerCase().includes(term));
-  visible.sort(compare);
   const paged = askPager("sessions", visible, render);
   sessions.replaceChildren();
   const table = node("table", "", "sessions");
@@ -621,6 +622,7 @@ function setSort(key) {
   // A new column starts in its natural order: newest first for times, A to Z for text, open before done.
   sort = sort.key === key ? {key, dir: sort.dir === "asc" ? "desc" : "asc"} : {key, dir: key === "updated" ? "desc" : "asc"};
   try { localStorage.setItem("askwright-sort", JSON.stringify(sort)); } catch (e) { /* not remembered */ }
+  askForgetOrder("sessions");
   render();
 }
 

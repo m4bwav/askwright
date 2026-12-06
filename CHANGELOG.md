@@ -6,6 +6,14 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.62.2
+
+### C-20261206-8 · 2026-12-06 · Every page has the one teal tab icon
+- because: user request ("They should all have the standard teal color")
+- files: skills/askwright/scripts/page/dashboard.html, skills/askwright/scripts/page/project.html, skills/askwright/scripts/ask.py, tests/test_ask.py
+- The sessions and project pages had the card stack on green and purple. They now use the same teal favicon.svg as
+  the question pages; favicon-sessions.svg and favicon-project.svg are gone.
+
 ## 0.62.1
 
 ### C-20261206-7 · 2026-12-06 · Back from the end goes to a missed question, else the last one seen

@@ -184,6 +184,8 @@
       pl.title = "Open the project page" + (S.project.path ? " (" + S.project.path + ")" : "");
       pl.href = "/projects/" + encodeURIComponent(S.project.slug || "");
     }
+    S.remote = !!d.remote;
+    S.owner = !!d.owner;  // on another device: signed in as the owner, who may continue the agent
     if (d.remote) {
       if (S.project) { pl.removeAttribute("href"); pl.title = ""; }
       document.querySelectorAll('a[href="/sessions"]').forEach((a) => { a.hidden = true; });
@@ -449,11 +451,46 @@
   function nextLine(path) {
     return path ? "\nThen carry on with the next-session prompt:\nExecute " + path : "";
   }
+  function promptText() {
+    return (S.continuePrompt || "") + (S.study ? "" : "\n" + statusLine()) + nextLine(S.nextPrompt);
+  }
   async function copyPrompt() {
     await flush();
-    const text = (S.continuePrompt || "") + (S.study ? "" : "\n" + statusLine()) + nextLine(S.nextPrompt);
-    const ok = await copyText(text);
+    const ok = await copyText(promptText());
     toast(ok ? "Copied the continue prompt. Paste it into your agent's chat." : "Could not copy; your browser blocked the clipboard.", !ok);
+  }
+  // Claude Code's VS Code extension resumes a session from a vscode://anthropic.claude-code/open link with the
+  // prompt typed in, for the person to send. The server brings the session's folder window to the front first (a
+  // window lists only its own folder's sessions), then sends the link; without VS Code's command line the page
+  // opens the link. A session whose tab is open is only brought forward, so the prompt goes on the clipboard too.
+  async function openInVSCode(e) {
+    e.preventDefault();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const text = promptText();
+    const copied = await copyText(text);
+    try {
+      const r = await api("/api/agent/vscode", post({ prompt: text }));
+      if (!r.opened && r.link) window.location.href = r.link;
+      toast(r.opened || r.link ? (copied ? "Opening the session in VS Code. The prompt is on your clipboard too: if its tab was already open, paste it there."
+        : "Opening the session in VS Code.") : r.detail, !(r.opened || r.link));
+    } catch (err) { toast("Could not open VS Code: " + err.message + ".", true); }
+    btn.disabled = false;
+  }
+
+  // Claude Desktop adopts a terminal session from claude://resume?session=<id>; the link carries no prompt, so the
+  // prompt goes on the clipboard for the person to paste.
+  async function openInDesktop(e) {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const copied = await copyText(promptText());
+    try {
+      const r = await api("/api/agent/desktop", post({}));
+      if (!r.opened && r.link) window.location.href = r.link;
+      toast(r.opened || r.link ? (copied ? "Opening the session in Claude Desktop. The prompt is on your clipboard: paste it there."
+        : "Opening the session in Claude Desktop.") : r.detail, !(r.opened || r.link));
+    } catch (err) { toast("Could not open Claude Desktop: " + err.message + ".", true); }
+    btn.disabled = false;
   }
 
   // ------------------------------------------------------------ render
@@ -1728,14 +1765,33 @@
     if (counts.unanswered) lead.push(counts.unanswered + " not answered");
     const msg = h("p", { class: "done-msg", role: "status" });
     if (S.study) return renderStudyFinish(list, counts, msg);
-    const finish = (type) => async () => {
+    const vscode = h("button", { type: "button", class: "btn", id: "open-vscode", hidden: true, text: "Open in VS Code",
+      onclick: openInVSCode });
+    const desktop = h("button", { type: "button", class: "btn", id: "open-desktop", hidden: true, text: "Open in Claude Desktop",
+      onclick: openInDesktop });
+    const agent = agentChoice((st) => { vscode.hidden = !st.vscode; desktop.hidden = !st.desktop; });
+    let yourself = "";
+    const finish = (type) => async (e) => {
+      const app = !vscode.hidden ? "Open in VS Code" : !desktop.hidden ? "Open in Claude Desktop" : "";
+      yourself = S.remote ? "Continue the agent at the computer" : app ? "Press " + app + " below, or copy the prompt, to continue the agent yourself"
+        : "Copy the prompt below to continue the agent yourself";
       await flush();
+      const btn = e && e.currentTarget;
+      const go = type === "done" && agent.wanted();
+      const body = { type };
+      if (type === "done" && !agent.box.disabled) body.continue = go;
+      if (go) { msg.textContent = "Saving, then starting the agent…"; if (btn) btn.disabled = true; }
       try {
-        await api("/api/event", post({ type }));
-        msg.textContent = type === "done"
-          ? "Thank you. Your answers are saved; the agent can read them now. You can close this tab."
-          : "Saved. Come back to this page any time; it opens where you left off.";
-      } catch (e) { showBanner("Could not record that: " + e.message + "."); }
+        const r = await api("/api/event", post(body));
+        const a = r.agent;
+        if (type !== "done") msg.textContent = "Saved. Come back to this page any time; it opens where you left off.";
+        else if (a && a.continued) msg.textContent = "Thank you. Your answers are saved. " + (a.how === "waiting"
+          ? "The waiting agent picks them up now." : a.detail) + " You can close this tab.";
+        else if (a) msg.textContent = "Your answers are saved, but the agent did not continue. " + a.detail + " " + yourself.replace("the agent", "it") + ".";
+        else if (body.continue === false || app) msg.textContent = "Thank you. Your answers are saved. " + yourself + ".";
+        else msg.textContent = "Thank you. Your answers are saved; the agent can read them now. You can close this tab.";
+      } catch (err) { showBanner("Could not record that: " + err.message + "."); }
+      if (btn) btn.disabled = false;
     };
     main.replaceChildren(...kept(h("h1", { tabindex: "-1", text: "Check your answers" }),
       h("p", { text: lead.join(", ") + "." }),
@@ -1744,6 +1800,7 @@
       counts.unanswered + counts.note_only
         ? h("p", { class: "hint", text: "Questions without a choice reach the agent as not answered; it will not guess for you." })
         : null,
+      agent.row,
       h("div", { class: "finish-actions" },
         h("button", { type: "button", class: "btn", text: "I'm done for now", onclick: finish("pause") }),
         h("button", { type: "button", class: "btn primary", text: "All done", onclick: finish("done") })),
@@ -1751,8 +1808,29 @@
       h("div", { class: "continue-box" },
         h("h2", { text: "Hand the answers back" }),
         h("p", { text: "Copy a prompt that tells your agent to read these answers, act on them and carry on with the work the questions were for. Paste it into the agent's chat." }),
-        h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt })),
+        h("div", { class: "finish-actions" },
+          h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt }),
+          vscode, desktop)),
       S.github ? ghBox() : null));
+  }
+
+  // "Continue with agent": ticked by default when the server can reach the session that asked (it resumes it on
+  // All done); unticked and disabled, with the reason, when it cannot. Unticking means the person continues it.
+  function agentChoice(found) {
+    const box = h("input", { type: "checkbox", id: "continue-agent", disabled: true, "aria-describedby": "continue-agent-why" });
+    const why = h("p", { class: "hint", id: "continue-agent-why", text: S.remote && !S.owner
+      ? "Only the computer that asked can continue the agent; tell it you are done instead."
+      : "Looking for the agent that asked…" });
+    const row = h("div", { class: "agent-choice" }, h("label", null, box, " Continue with agent"), why);
+    if (!S.remote || S.owner) {
+      api("/api/agent").then((r) => {
+        found(r);
+        box.disabled = !r.available;
+        box.checked = !!r.available;
+        why.textContent = r.detail || "";
+      }).catch((e) => { why.textContent = "Could not look for the agent: " + e.message + "."; });
+    }
+    return { box, row, wanted: () => !box.disabled && box.checked };
   }
 
   // ------------------------------------------------------------ GitHub: post the answers back to the comment that asked

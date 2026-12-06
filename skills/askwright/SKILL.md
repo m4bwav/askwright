@@ -9,7 +9,7 @@ description: "Use whenever you need the user to decide things you cannot settle 
 Puts your questions on a local page, one per screen; answers come back as files. The page is fixed, tested code;
 you write only data (`questions.json`), linted before it is served. Never hand-write an HTML decision page.
 
-Script: `scripts/ask.py` in this folder (Python 3.9+, standard library, one JSON object per command). Run it by its
+Script: `scripts/ask.py` in this folder (one JSON object per command). Run it by its
 full path: `python <this folder>/scripts/ask.py` on Windows, `python3` on macOS and Linux. Every field:
 [references/schema.md](references/schema.md). How to word questions, options and guesses:
 [references/writing-questions.md](references/writing-questions.md).
@@ -89,9 +89,9 @@ Errors block serving; fix them, do not `--force` past them. Warnings are judgmen
 python <this folder>/scripts/ask.py serve <set> --detach
 ```
 
-It lints, serves it on 127.0.0.1:47631, self-checks, prints `{"ok": true, "url": ...}` and writes `server.json`.
-Give the person the URL with one line on what the set decides and how many questions. A running server is
-reused. `--open` opens their browser. Other devices (opt-in): `references/remote.md`;
+It lints, serves it on 127.0.0.1, self-checks and prints `{"ok": true, "url": ...}`.
+Give the person the URL with one line on what the set decides and how many questions.
+`--open` opens their browser. Other devices (opt-in): `references/remote.md`;
 GitHub: `references/github.md`.
 
 `new` and `serve` register sets in the shared inbox (`~/.askwright`; schema.md); share `dashboard_url`
@@ -110,9 +110,10 @@ background with a deadline:
 python <this folder>/scripts/ask.py status <set> --wait-done --claim --timeout 3600
 ```
 
-It returns on "All done" or at the deadline. Continue only if `claim.claimed` is true, so duplicate
-signals cause one continuation. "I'm done for now" keeps the wait going. `ask.py pending` lists late answers and
-waiting sets; never re-ask waiting questions in chat.
+It returns on "All done" or at the deadline. Continue only if `claim.claimed` is true (one continuation per press;
+`person-continues`: the person will prompt you). "I'm done for now" keeps the wait going. Without one, All done
+can resume your session ([schema.md](references/schema.md#continue-with-agent)). `ask.py pending` (run by a start
+hook) lists late answers and waiting sets; never re-ask waiting questions in chat.
 
 ## Step 5: read and report
 
@@ -140,7 +141,7 @@ Report in one or two lines before acting: "6 answered, 1 note only (g08-arrow), 
 - A new round (rerolled takes, a follow-up): `ask.py add <set> <questions.json>` (it lints; never hand-edit questions.json); give each new question
   `supersedes: "<old id>"` and the old one is marked superseded. Never leave a replaced question open.
 - `ask.py close <set> <qid> --withdrawn "<reason>"` for a question that no longer matters or settled in chat.
-- `ask.py stop <set>` when the set is finished (by the PID in `server.json`, after a ping proves the server owns it).
+- `ask.py stop <set>` when the set is finished.
 
 ## Rules
 

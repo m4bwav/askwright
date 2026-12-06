@@ -966,6 +966,11 @@ def lint_set(d, data, probe=True):
     for field in ("product", "session"):
         if field in data and not isinstance(data[field], str):
             E("session-metadata", f"{field} must be text")
+    if "agent_session" in data and not (isinstance(data["agent_session"], str)
+                                        and SESSION_ID_RE.match(data["agent_session"])):
+        E("agent-session", "agent_session must be a Claude Code session id (leave it out when there is none)")
+    if "agent_app" in data and data["agent_app"] not in AGENT_APPS:
+        E("agent-app", f"agent_app must be one of {', '.join(AGENT_APPS)} (leave it out otherwise)")
     if "back_link" in data:
         bl = data["back_link"]
         if not (isinstance(bl, dict) and isinstance(bl.get("url"), str)
@@ -2596,6 +2601,11 @@ class Handler(BaseHTTPRequestHandler):
         self.by = login
         return True
 
+    def is_owner(self):
+        """A remote request signed in as the owner recorded by `ask.py remote --enable`."""
+        cfg = load_remote() if self.by else None
+        return bool(cfg and self.by == cfg["owner"].casefold())
+
     def rate_ok(self):
         with self.server.lock:
             times = self.server.rate.setdefault(self.by, [])
@@ -2658,7 +2668,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(404, str(e))
             return self.send_bytes(code, body.encode("utf-8"), ctype,
                                    {"Content-Security-Policy": STEER_CSP, "Referrer-Policy": "no-referrer"})
-        if self.by and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")):
+        if self.by and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
+                            or path == "/api/agent" and self.is_owner()):
             return self.fail(403, "not available remotely")
         if path in ("/", "/index.html", "/sessions") or re.fullmatch(r"/projects/[a-z0-9-]+", path):
             name = "dashboard.html" if path == "/sessions" or getattr(self.ctx, "dashboard", False) else "index.html"
@@ -2704,7 +2715,16 @@ class Handler(BaseHTTPRequestHandler):
                 except AskError as e:
                     return self.fail(404, str(e))
             if path == "/api/set" and not getattr(self.ctx, "dashboard", False):
-                return self.send_json(200, page_set(self.ctx, remote=bool(self.by)))
+                out = page_set(self.ctx, remote=bool(self.by))
+                if self.by:
+                    out["owner"] = self.is_owner()  # the owner's own device may continue the agent
+                return self.send_json(200, out)
+            if path == "/api/agent" and not getattr(self.ctx, "dashboard", False):  # remote: the owner only
+                try:
+                    st = agent_state(*load_set(self.ctx.set_dir))
+                    return self.send_json(200, remote_agent_state(st) if self.by else st)
+                except AskError as e:
+                    return self.fail(400, str(e))
             if path == "/api/ping":
                 return self.send_json(200, {"ok": True, "pid": os.getpid(), "set_dir": str(self.ctx.set_dir), "version": VERSION,
                                             "dashboard": getattr(self.ctx, "dashboard", False)})
@@ -2798,7 +2818,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(429, "too many requests; wait a minute")
         allowed = ("/api/open", "/api/session-state", "/api/dismiss") if getattr(self.ctx, "dashboard", False) else (
             "/api/open", "/api/session-state", "/api/dismiss", "/api/answer", "/api/event", "/api/attachment",
-            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply")
+            "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode", "/api/agent/desktop")
         try:
             n = int(self.headers.get("Content-Length", ""))
         except ValueError:
@@ -2863,6 +2883,16 @@ class Handler(BaseHTTPRequestHandler):
                                                                           write_json_atomic)))
             except (AskError, OSError, subprocess.SubprocessError) as e:
                 return self.fail(400, str(e))
+        if path == "/api/agent/desktop":  # not in REMOTE_POST: local only
+            try:
+                return self.send_json(200, open_in_desktop(self.ctx.set_dir))
+            except AskError as e:
+                return self.fail(400, str(e))
+        if path == "/api/agent/vscode":  # not in REMOTE_POST: local only
+            try:
+                return self.send_json(200, open_in_vscode(self.ctx.set_dir, payload.get("prompt")))
+            except AskError as e:
+                return self.fail(400, str(e))
         if path == "/api/answer":
             return self.answer(payload)
         if path in ("/api/submit", "/api/retake"):
@@ -2875,8 +2905,20 @@ class Handler(BaseHTTPRequestHandler):
                 ev["q"] = payload["q"][:64]
             if self.by:
                 ev["by"] = self.by
+            if ev["type"] == "done" and isinstance(payload.get("continue"), bool) and (not self.by or self.is_owner()):
+                ev["continue"] = payload["continue"]  # of the remote people, only the owner's All done starts one
             with self.ctx.lock:
                 append_event(self.ctx.set_dir, ev)
+            if ev.get("continue"):
+                try:
+                    a = continue_agent(self.ctx.set_dir)
+                except AskError as e:
+                    a = {"continued": False, "detail": str(e)}
+                if self.by:  # the other device learns whether it worked, not this computer's folders
+                    a = {"continued": a.get("continued"), "how": a.get("how"), "detail": (
+                        "The agent is continuing on your computer." if a.get("continued")
+                        else "The agent did not continue; continue it at the computer.")}
+                return self.send_json(200, {"ok": True, "agent": a})
             return self.send_json(200, {"ok": True})
         self.fail(404, "not found")
 
@@ -3236,6 +3278,14 @@ def cmd_new(a):
     data = {"askwright": 1, "id": sid, "title": a.title, "context": "", "asked_by": a.asked_by,
             "product": a.product, "session": a.session, "working_dir": str(Path.cwd()),
             "media_roots": [], "questions": []}
+    agent = a.agent_session or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    if a.agent_session and not SESSION_ID_RE.match(agent):
+        return emit({"ok": False, "error": "--agent-session must be a Claude Code session id"})
+    if SESSION_ID_RE.match(agent):  # lets "Continue with agent" find the session that asked
+        data["agent_session"] = agent
+        app = a.agent_app or ("vscode" if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "claude-vscode" else "")
+        if app:  # the page can open a VS Code session in its tab
+            data["agent_app"] = app
     stamp(data)
     if a.back_link:
         data["back_link"] = {"url": a.back_link[0], "label": a.back_link[1]}
@@ -3509,13 +3559,22 @@ def done_mark(d):
     return sum(1 for e in marks if e["type"] in ("done", "submit")), marks[-1].get("t")
 
 
-def claim_wake(d, by):
+def done_choice(d):
+    """The "Continue with agent" box on the "All done" press that stands: True, False, or None (no box then)."""
+    marks = [e for e in load_events(d) if e.get("type") in ("done", "pause", "added", "submit", "retake")]
+    return marks[-1].get("continue") if marks and marks[-1]["type"] == "done" else None
+
+
+def claim_wake(d, by, honor_choice=False):
     """Take this "All done" for one continuation. The exclusive create makes the claim atomic, so of any number
-    of waiters, hooks and readers exactly one gets claimed: true. A later "All done" can be claimed again."""
+    of waiters, hooks and readers exactly one gets claimed: true. A later "All done" can be claimed again.
+    honor_choice: refuse when the person unticked "Continue with agent" (they continue the agent themselves)."""
     d, _ = load_set(d)
     mark = done_mark(d)
     if not mark:
         return {"claimed": False, "reason": "not-done"}
+    if honor_choice and done_choice(d) is False:
+        return {"claimed": False, "reason": "person-continues"}
     folder = d / "wake"
     folder.mkdir(exist_ok=True)
     try:
@@ -3525,6 +3584,356 @@ def claim_wake(d, by):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"t": now(), "by": by}, f)
     return {"claimed": True, "mark": mark[0]}
+
+
+# ---- "Continue with agent": on "All done", resume the Claude Code session that asked (references/schema.md)
+
+SESSION_ID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+CHILD_ENV_DROP = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET",
+                  "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR")
+AGENT_LIST_SECONDS = 10
+AGENT_APPS = ("vscode",)
+AGENT_RESUME_DAYS = 7  # owner's ruling: after a week other sessions have usually changed the project under it
+VSCODE_LINK = "vscode://anthropic.claude-code/open?session={session}&prompt={prompt}"
+VSCODE_FOCUS_SECONDS = 2
+DESKTOP_LINK = "claude://resume?session={session}"
+_AGENT_LIST = {"t": 0.0, "cli": None, "rows": None, "error": None}
+
+
+def agents_module():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import agents
+    return agents
+
+
+def claude_cli():
+    """Claude Code's command line: ASKWRIGHT_CLAUDE, else claude on the PATH, else the one running the agent."""
+    for c in (os.environ.get("ASKWRIGHT_CLAUDE"), shutil.which("claude"), os.environ.get("CLAUDE_CODE_EXECPATH")):
+        if c and Path(c).is_file():
+            return str(c)
+    return None
+
+
+def run_claude(cli, args, cwd=None, timeout=30):
+    """(exit code, stdout + stderr) of one claude command. The server may have been started by an agent, so its
+    session's identity and messaging credentials are left out of the child's environment."""
+    env = {k: v for k, v in os.environ.items() if k not in CHILD_ENV_DROP}
+    if cli.lower().endswith((".cmd", ".bat")):  # cmd.exe ends an argument at a line break
+        args = [re.sub(r"\s*\n\s*", " ", x) for x in args]
+    r = subprocess.run([cli] + list(args), cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                       creationflags=0x08000000 if os.name == "nt" else 0)
+    return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+
+def running_agents(cli):
+    """{sessionId: row} from `claude agents --json` (interactive and background sessions on this computer),
+    cached for a few seconds. Raises AskError when the list cannot be read."""
+    c = _AGENT_LIST
+    if c["cli"] != cli or time.time() - c["t"] > AGENT_LIST_SECONDS:
+        rows, err = None, None
+        try:
+            code, out = run_claude(cli, ["agents", "--json"], timeout=20)
+            if code:
+                raise ValueError(out.strip()[-200:] or f"exit code {code}")
+            rows = {x["sessionId"]: x for x in json.loads(out[out.index("["):])
+                    if isinstance(x, dict) and isinstance(x.get("sessionId"), str)}
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            err = f"Could not list the agents running on this computer: {e}"
+        c.update(t=time.time(), cli=cli, rows=rows, error=err)
+    if c["error"]:
+        raise AskError(c["error"])
+    return c["rows"]
+
+
+def running_session(cli, sid):
+    """The `claude agents` row of a session whose process is running, or None (a stopped one has no pid)."""
+    row = running_agents(cli).get(sid)
+    return row if row and row.get("pid") else None
+
+
+def wait_stopped(cli, sid, seconds=30):
+    end = time.time() + seconds
+    while True:
+        _AGENT_LIST.update(t=0.0)
+        try:
+            if not running_session(cli, sid):
+                return True
+        except AskError:
+            return False
+        if time.time() > end:
+            return False
+        time.sleep(1)
+
+
+def session_transcript(sid):
+    """The newest transcript of a Claude Code session on this computer, or None."""
+    hits = [p for p in (agents_module().claude_home() / "projects").glob(f"*/{sid}.jsonl") if p.is_file()]
+    return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
+
+
+def session_folder(transcript):
+    """The folder a session started in: Claude Code files the session under it, and a VS Code window lists only the
+    sessions of its own folder. The transcript's spelling is kept (trust is keyed by it)."""
+    facts = agents_module().transcript_facts(transcript)
+    return facts.get("start_cwd") or facts.get("cwd")
+
+
+def register_waiter(d):
+    """Marks a running `status --wait-done` so the page knows an agent is waiting; the caller removes the file."""
+    folder = Path(d) / "wake"
+    folder.mkdir(exist_ok=True)
+    f = folder / f"waiter-{os.getpid()}.json"
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    write_json_atomic(f, {"pid": os.getpid(), "t": now(), "session": sid if SESSION_ID_RE.match(sid) else ""})
+    return f
+
+
+def live_waiters(d):
+    out = []
+    for f in sorted((Path(d) / "wake").glob("waiter-*.json")):
+        try:
+            w = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(w, dict) and agents_module().pid_alive(w.get("pid")):
+            out.append(w)
+    return out
+
+
+def resumed_record(d):
+    try:
+        r = json.loads((Path(d) / "wake" / "resumed.json").read_text(encoding="utf-8"))
+        return r if isinstance(r, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def agent_state(d, data):
+    """Whether the page's "Continue with agent" box can work for this set, and how. available False carries the
+    reason the page shows beside the unticked, disabled box."""
+    link = {}  # "vscode": the session id that the page's Open in VS Code button opens
+
+    def off(why):
+        return dict({"ok": True, "available": False, "detail": why}, **link)
+    if is_study(data):
+        return off("A quiz has no agent to continue.")
+    sid = data.get("agent_session")
+    if not isinstance(sid, str) or not SESSION_ID_RE.match(sid):
+        return off("This set does not record which agent session asked, so askwright cannot find it.")
+    mine = resumed_record(d)
+    if mine.get("from") == sid and isinstance(mine.get("session"), str) and SESSION_ID_RE.match(mine["session"]):
+        sid = mine["session"]  # an earlier round continued in a copy of the session: that copy holds the latest work
+    t = session_transcript(sid)
+    fresh = bool(t) and time.time() - t.stat().st_mtime <= AGENT_RESUME_DAYS * 86400
+    if fresh and data.get("agent_app") == "vscode":
+        link["vscode"] = sid
+    elif fresh and desktop_installed():
+        link["desktop"] = sid  # Claude Desktop can adopt any terminal session; its own sessions do not say so
+    if live_waiters(d):
+        return dict({"ok": True, "available": True, "how": "waiting",
+                     "detail": "The agent is waiting for these answers and continues when you press All done."},
+                    **link)
+    cli = claude_cli()
+    if not cli:
+        return off("Claude Code's command line (claude) was not found on this computer.")
+    try:
+        row = running_session(cli, sid)
+    except AskError as e:
+        return off(str(e))
+    name = (row or {}).get("name") or ""
+    restart = None
+    if row:  # askwright may stop only a background session it started for this set, and only while it is idle
+        if not (row.get("kind") == "background" and row.get("status") == "idle" and mine.get("session") == sid
+                and mine.get("bg_id")):
+            where = ("press Open in VS Code below to go to its tab, with the prompt on your clipboard" if link
+                     else "tell it in its window, or copy the prompt below")
+            return off(f'The agent\'s session "{name or sid[:8]}" is open and not waiting for answers: {where}.')
+        restart = mine["bg_id"]
+    if not t:
+        return off("The agent's session was not found on this computer.")
+    if not fresh:
+        return off(f"The agent's session was last active more than {AGENT_RESUME_DAYS} days ago: other work has "
+                   "likely changed the project since, so start a fresh session with the prompt below.")
+    cwd = session_folder(t) or data.get("working_dir")  # the session's own spelling: Claude Code's trust is keyed by it
+    if not isinstance(cwd, str) or not Path(cwd).is_dir():
+        return off("The agent's working folder no longer exists.")
+    name = name or agents_module().transcript_facts(t).get("title") or sid[:8]
+    return dict({"ok": True, "available": True, "how": "resume", "session": sid, "cwd": cwd, "name": name,
+                 "restart": restart,
+                 "detail": f'All done resumes the agent\'s session "{name}" in the background, in {cwd}.'}, **link)
+
+
+def release_background(cli, st):
+    """Stop askwright's own idle background session and take it off Claude Code's background list (rm keeps the
+    conversation), so the next resume, by askwright or by VS Code, continues it under its own id, not as a copy."""
+    if not st.get("restart"):
+        return False
+    run_claude(cli, ["stop", st["restart"]], timeout=30)
+    if not wait_stopped(cli, st["session"]):
+        raise subprocess.SubprocessError("its background session did not stop within 30 seconds")
+    run_claude(cli, ["rm", st["restart"]], timeout=30)
+    _AGENT_LIST.update(t=0.0)
+    return True
+
+
+def vscode_cli():
+    """(argv, env) that runs VS Code's command line, or None. On Windows, code.cmd is read for the Code.exe and
+    cli.js it starts, and those run directly: cmd.exe would act on an & or % in a folder or a link."""
+    env = {k: v for k, v in os.environ.items() if k not in CHILD_ENV_DROP}
+    own = os.environ.get("ASKWRIGHT_CODE")
+    c = own if own and Path(own).is_file() else shutil.which("code")
+    if not c:
+        return None
+    if not c.lower().endswith((".cmd", ".bat")):
+        return [c], env
+    try:
+        text = Path(c).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    m = re.search(r'"%~dp0\.\.\\([^"%]+?\.exe)"\s+"%~dp0\.\.\\([^"%]+?cli\.js)"', text)
+    if not m:
+        return None
+    base = Path(c).resolve().parent.parent
+    exe, js = (base.joinpath(*x.split(chr(92))) for x in m.groups())  # the .cmd names them with backslashes
+    if not exe.is_file() or not js.is_file():
+        return None
+    env.pop("VSCODE_DEV", None)
+    env["ELECTRON_RUN_AS_NODE"] = "1"
+    return [str(exe), str(js)], env
+
+
+def desktop_installed():
+    """Whether Claude Desktop, which handles claude:// links, is on this computer."""
+    if os.name == "nt":
+        try:
+            import winreg
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\claude\shell\open\command"))
+            return True
+        except OSError:
+            return False
+    if sys.platform == "darwin":
+        return any(p.is_dir() for p in (Path("/Applications/Claude.app"), Path.home() / "Applications" / "Claude.app"))
+    return False
+
+
+def open_in_desktop(d):
+    """The page's Open in Claude Desktop button: claude://resume?session=<id> has the app adopt the session. The
+    link carries no prompt, so the page copies it for the person to paste."""
+    d, data = load_set(d)
+    st = agent_state(d, data)
+    sid = st.get("desktop")
+    if not sid:
+        return {"ok": True, "opened": False, "detail": "This set's agent session cannot be opened in Claude Desktop."}
+    link = DESKTOP_LINK.format(session=sid)
+    try:
+        if st.get("restart"):  # askwright's own background session: free it before the app takes it over
+            release_background(claude_cli(), st)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {"ok": True, "opened": True} if launch_link(link) else {"ok": True, "opened": False, "link": link}
+
+
+def launch_link(link):
+    """Hands a link to the app registered for it, without a shell command line. False where that is not possible
+    (the page then opens the link itself)."""
+    try:
+        if os.name == "nt":
+            os.startfile(link)  # the registered handler, through the Windows shell: no cmd.exe command line
+        elif sys.platform == "darwin":
+            subprocess.run(["open", link], stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True,
+                           creationflags=0)  # macOS only: no console to hide
+        else:
+            return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def remote_agent_state(st):
+    """What the owner's other device may see of the agent: whether All done continues it, and nothing that names
+    this computer's folders or sessions."""
+    if st.get("available"):
+        return {"ok": True, "available": True, "how": st.get("how"),
+                "detail": "All done continues the agent on your computer."}
+    return {"ok": True, "available": False,
+            "detail": "The agent cannot be continued from here right now; continue it at the computer."}
+
+
+def open_in_vscode(d, prompt):
+    """The page's Open in VS Code button. A VS Code window lists only its own folder's sessions, and a link goes to
+    the window last in front, so VS Code is first told to open the session's folder (which brings its window to the
+    front), then given the link. Without VS Code's command line, the page opens the link itself."""
+    d, data = load_set(d)
+    st = agent_state(d, data)
+    sid = st.get("vscode")
+    if not sid:
+        return {"ok": True, "opened": False, "detail": "This set's agent session cannot be opened in VS Code."}
+    prompt = prompt if isinstance(prompt, str) else ""
+    link = VSCODE_LINK.format(session=sid, prompt=urllib.parse.quote(prompt, safe=""))
+    if len(link) > 24000:  # Windows caps a command line at 32,767 characters; the prompt is on the clipboard too
+        link = VSCODE_LINK.format(session=sid, prompt="")
+    try:
+        if st.get("restart"):  # askwright's own background session: free it, or VS Code would open a copy
+            release_background(claude_cli(), st)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    t = session_transcript(sid)
+    folder = session_folder(t) if t else None
+    code = vscode_cli()
+    if not code or not folder or not Path(folder).is_dir():
+        return {"ok": True, "opened": False, "link": link}
+    argv, env = code
+    try:
+        for args in ([folder], ["--open-url", link]):
+            r = subprocess.run(argv + args, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                               creationflags=0x08000000 if os.name == "nt" else 0)
+            if r.returncode:
+                raise subprocess.SubprocessError(f"exit code {r.returncode}")
+            if args == [folder]:
+                time.sleep(VSCODE_FOCUS_SECONDS)  # let the folder's window come to the front before the link
+    except (OSError, subprocess.SubprocessError):
+        return {"ok": True, "opened": False, "link": link}
+    return {"ok": True, "opened": True}
+
+
+def continue_agent(d):
+    """After an "All done" with the box ticked: leave it to a waiting agent, or resume the session that asked with
+    the set's continue prompt (only pointers to the set, never answer text). One continuation per All done."""
+    d, data = load_set(d)
+    st = agent_state(d, data)
+    if not st["available"] or st["how"] == "waiting":
+        return dict(st, continued=st["available"])
+    claim = claim_wake(d, "continue-with-agent", honor_choice=True)
+    if not claim["claimed"]:
+        return dict(st, continued=False, detail="An agent has already picked these answers up.")
+    cli, sid = claude_cli(), st["session"]
+    try:
+        release_background(cli, st)  # a session still on the background list resumes as a copy, even once stopped
+        code, out = run_claude(cli, ["--bg", "--resume", sid, continue_prompt(d, data)], cwd=st["cwd"], timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        code, out = -1, str(e)
+    if code != 0 or "not trusted" in out.lower():  # an untrusted folder exits 1 with "Workspace not trusted"
+        (d / "wake" / f"{claim['mark']}.claim").unlink(missing_ok=True)  # still pending for the next session
+        last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), f"exit code {code}")
+        append_event(d, {"type": "continue-failed", "detail": last[:300]})
+        return dict(st, continued=False, detail=f"Could not resume the agent: {last[:300]}")
+    m = re.search(r"backgrounded\W+([0-9a-f]{6,})", out)
+    bg = m.group(1) if m else sid[:8]
+    now_sid, detail = sid, f'The agent\'s session "{st["name"]}" is continuing in the background.'
+    if not sid.startswith(bg):  # Claude Code started a copy under a new id: follow it, it has the latest work
+        try:
+            _AGENT_LIST.update(t=0.0)
+            now_sid = next((k for k in running_agents(cli) if k.startswith(bg)), sid)
+        except AskError:
+            pass
+        detail = f'The agent is continuing in the background, in a copy of its session "{st["name"]}" ({bg}).'
+    write_json_atomic(d / "wake" / "resumed.json", {"t": now(), "from": data["agent_session"], "session": now_sid,
+                                                    "bg_id": bg})
+    append_event(d, {"type": "continued", "session": now_sid})
+    return dict(st, continued=True, session=now_sid, detail=detail)
 
 
 def log_use(d, kind, by="agent", note=""):
@@ -3825,13 +4234,17 @@ def cmd_status(a):
     if not a.wait_done:
         return emit(st)
     start = time.time()
-    while not st["done"] and time.time() - start < a.timeout:
-        time.sleep(a.interval)
-        st = summarize(a.set)
+    waiter = register_waiter(load_set(a.set)[0])  # the page then offers "Continue with agent" to this wait
+    try:
+        while not st["done"] and time.time() - start < a.timeout:
+            time.sleep(a.interval)
+            st = summarize(a.set)
+    finally:
+        waiter.unlink(missing_ok=True)
     st["waited"] = round(time.time() - start, 1)
     st["timed_out"] = not st["done"]
     if a.claim:
-        st["claim"] = claim_wake(a.set, "wait")
+        st["claim"] = claim_wake(a.set, "wait", honor_choice=True)
     return emit(st, 0)
 
 
@@ -4238,6 +4651,10 @@ def main(argv=None):
     s.add_argument("--asked-by", default="")
     s.add_argument("--product", default="")
     s.add_argument("--session", default="")
+    s.add_argument("--agent-session", default="",
+                   help="Claude Code session id to resume on All done (default: $CLAUDE_CODE_SESSION_ID)")
+    s.add_argument("--agent-app", default="", choices=["", "vscode"],
+                   help="where that session runs: vscode adds Open in VS Code (default: from $CLAUDE_CODE_ENTRYPOINT)")
     s.add_argument("--project", default="", help="required: the project these questions are for, a placeholder name if need be")
     s.add_argument("--project-description", default="", help="what the project is; required when the project is new")
     s.add_argument("--project-path", default="", help="the project's folder, shown beside its name")

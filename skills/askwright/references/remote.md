@@ -35,7 +35,9 @@ else only the sets named for them. `ask.py serve` again with a different `--for`
 ## What a remote page cannot do
 
 It can only show the set and save answers. The dashboard, project pages, Open folder and anything naming a local
-folder are refused or removed. Study sets stay local.
+folder are refused or removed. Study sets stay local. One exception, for the owner's login only: All done with
+"Continue with agent" ticked resumes the agent on this computer, as it does at the computer
+([schema.md](schema.md#continue-with-agent)). Other people's All done never starts an agent.
 
 ## Reading remote answers
 

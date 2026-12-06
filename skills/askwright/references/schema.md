@@ -16,6 +16,8 @@ A set is one folder holding `questions.json`. The server writes `answers.json`, 
 | `product` | no | Agent product name, as text (for example, "Copilot" or "Codex"). Used to filter the shared dashboard. |
 | `session` | no | Session name or id, as text, so separate sessions of one product are distinguishable. |
 | `working_dir` | no | The folder the set was created from (`ask.py new` records it). Only sets with it appear in `ask.py pending`. |
+| `agent_session` | no | The Claude Code session id of the agent that asked (`ask.py new` records `$CLAUDE_CODE_SESSION_ID`, or `--agent-session ID`). Lets "Continue with agent" resume that session: see "Continue with agent". |
+| `agent_app` | no | `vscode` when that session runs in Claude Code's VS Code extension (`ask.py new` records it from `$CLAUDE_CODE_ENTRYPOINT`, or `--agent-app vscode`). Adds the finish screen's "Open in VS Code" button. |
 | `back_link` | no | `{"url": "http(s)://...", "label": "..."}`: a link in the top bar back to the project's own review page (a pick page, a contact sheet), beside "All sessions". `ask.py new --back-link URL LABEL` sets it. |
 | `project` | yes | The project the questions are for, a placeholder name if need be (lint error without it; older sets read as "Unsorted"): a name, or `{"name": "...", "path": "..."}`. Shown in the top bar, above every question and on the session card. `ask.py new --project NAME [--project-description TEXT] [--project-path DIR]` sets it and refuses to run without it; a project with no record yet needs the description. |
 | `continue_prompt` | no | Text the "Copy continue prompt" button copies (top bar and session card). Without it the button copies a default: read the answers with `ask.py read` (absolute paths), evaluate them against your guesses, act, close. The page adds the answer counts at the moment of copying. When a `*continue-prompt*.md` or `*next-session-prompt*.md` exists in `ai-docs/plans/`, `plans/` or the folder itself (project path, project dirs, or the set folder and three parents), the newest one is appended as a last line `Execute <absolute path>`, ready to paste into a new session. `ask.py new --continue-prompt TEXT` or `--continue-prompt-file FILE`. |
@@ -270,3 +272,47 @@ in `~/.askwright/templates/`, more folders in `ASKWRIGHT_TEMPLATE_PATH`. Shape: 
 `q_rev`, `current_rev`, `stale` and the answer `rev`. `--since <rev>` returns only newer answers; `--all` adds the
 unanswered ones, with state `unanswered`. `ask.py status <set>` lists `answered`, `unsure`, `note_only`, `unanswered`, `waiting` (behind a
 `show_if`), `not_applicable`, `stale`, and `done` / `paused` from the page's finish buttons.
+
+## Continue with agent
+
+The finish screen has a "Continue with agent" box above "All done". The page asks `GET /api/agent`. On another
+device only the owner gets an answer (the login `ask.py remote --enable` recorded; `/api/set` says `owner: true`),
+and it carries only whether All done continues the agent, never a folder, session or open button; anyone else on
+the set's list sees the box disabled, and their All done records no `continue`. The box is ticked when one of these holds, and unticked and disabled
+with the reason otherwise:
+
+- An `ask.py status --wait-done` is running for the set (it leaves `wake/waiter-<pid>.json` while it waits): the
+  waiting agent continues on its own.
+- The set has an `agent_session`, Claude Code's `claude` command is found (`ASKWRIGHT_CLAUDE`, the PATH, or
+  `$CLAUDE_CODE_EXECPATH`), the session is not running (`claude agents --json`), and its transcript is on this
+  computer, active in the last 7 days, with its folder still there. A background session askwright itself resumed for the
+  set and that is idle counts as not running: it is stopped and taken off the background list (`claude rm`, which
+  keeps the conversation) first, since Claude Code resumes a listed session as a copy. When it makes a copy anyway,
+  `wake/resumed.json` follows the copy, so the next round resumes the latest work.
+
+All done records `{"type": "done", "continue": true|false}` in `events.jsonl`. Ticked, the server claims the press
+(one continuation, as with `--claim`) and runs `claude --bg --resume <agent_session> "<continue prompt>"` in the
+session's own folder (Claude Code's trust is keyed by its spelling). The prompt is the set's `continue_prompt`, which
+points at the set and never carries answer text; the session keeps its own permission mode. A failure records
+`continue-failed`, releases the claim and leaves the set in `ask.py pending`; a success records `continued` and
+writes `wake/resumed.json`. Unticked, `status --wait-done --claim` returns `claimed: false` with reason
+`person-continues`, so a waiting agent does not continue: the person does, with the copied prompt.
+
+A set whose `agent_app` is `vscode` also gets an "Open in VS Code" button beside "Copy prompt to continue", while
+the session was active in the last 7 days (`GET /api/agent` returns its id as `vscode`), whether the box is
+ticked or not. Claude Code's VS Code extension handles `vscode://anthropic.claude-code/open?session=<id>&prompt=<text>`:
+it resumes the session in a tab with the prompt typed in, for the person to send. A window lists only the sessions
+of its own folder (another folder's session opens as a new one), and a link goes to the window last in front, so
+the page posts the prompt to `POST /api/agent/vscode` (local only). The server runs VS Code's command line twice,
+first `code <folder the session started in>`, which brings that folder's window to the front, then
+`code --open-url <link>`. On Windows it runs the `Code.exe` and `cli.js` that `code.cmd` names, not `code.cmd`
+itself, so cmd.exe never reads the link. Without VS Code's command line (`ASKWRIGHT_CODE` or `code` on the PATH)
+it returns the link and the page opens it. A session whose tab is already open is only brought to the front, so
+the button also copies the prompt. A background session askwright holds is first stopped and taken off the
+background list, so VS Code does not open a copy.
+
+Any other set with a session active in the last 7 days gets an "Open in Claude Desktop" button instead, when Claude
+Desktop is installed (the `claude://` link handler is registered on Windows, or `Claude.app` is on macOS).
+`POST /api/agent/desktop` (local only) hands `claude://resume?session=<id>` to the app through the system (no shell
+command line), which adopts the session. That link carries no prompt, so the button copies the prompt for the person
+to paste. Elsewhere, the page opens the link itself.

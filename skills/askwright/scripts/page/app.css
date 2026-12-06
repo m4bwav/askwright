@@ -330,7 +330,13 @@ textarea {
 .check dt { font-weight: 700; }
 .check dd { margin: 0; }
 .finish-actions { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.agent-choice { margin-top: 1.5rem; }
+.agent-choice label { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+.agent-choice input { width: 1.15rem; height: 1.15rem; margin: 0; }
+.agent-choice label:has(input:disabled) { opacity: .6; }
+.agent-choice .hint { margin: .35rem 0 0; }
 .continue-box { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.continue-box .finish-actions { margin-top: .75rem; }
 .continue-box h2 { font-size: 1.1rem; margin: 0 0 .4rem; }
 .done-msg { margin-top: 1rem; font-weight: 600; color: var(--ok-fg); }
 

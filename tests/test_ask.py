@@ -36,6 +36,8 @@ def setUpModule():
     _home = tempfile.TemporaryDirectory(prefix="askw-registry-")
     _env = mock.patch.dict(os.environ, {"ASKWRIGHT_HOME": _home.name, "ASKWRIGHT_PORT": "0"})
     _env.start()
+    os.environ.pop("CLAUDE_CODE_SESSION_ID", None)  # run inside an agent, new would link sets to that session
+    os.environ.pop("CLAUDE_CODE_ENTRYPOINT", None)
 
 
 def tearDownModule():
@@ -2325,6 +2327,333 @@ class WakeTests(unittest.TestCase):
         target = Path(self.home) / "s1"
         run_cli("new", target, "--title", "T", "--project", "P", "--project-description", "D")
         self.assertTrue(json.loads((target / "questions.json").read_text(encoding="utf-8"))["working_dir"])
+
+
+SID = "2cf188dd-55ba-4d54-ab94-3e9ffcebfecf"
+
+
+class ContinueAgentTests(ServerCase):
+    """"Continue with agent": the set records the session that asked; All done with the box ticked resumes it
+    through a faked claude command line, once, and never for a remote person or an unticked box."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="askw-home-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        env = mock.patch.dict(os.environ, {"ASKWRIGHT_HOME": self.home, "CLAUDE_CONFIG_DIR": self.home})
+        env.start()
+        self.addCleanup(env.stop)
+        self.work = Path(self.home) / "work"
+        self.work.mkdir()
+        super().setUp()
+        self.link(SID)
+        ask.register_set(self.s.dir)
+        tdir = Path(self.home) / "projects" / "w"
+        tdir.mkdir(parents=True)
+        self.transcript = tdir / (SID + ".jsonl")
+        self.transcript.write_text(json.dumps({"cwd": str(self.work), "timestamp": "2026-12-05T10:00:00Z"}) + "\n",
+                                   encoding="utf-8")
+        self.running, self.calls, self.reply = [], [], (0, "backgrounded · 2cf188dd\n")
+        ask._AGENT_LIST.update(t=0.0, cli=None)
+        for name, fake in (("claude_cli", lambda: "claude-fake"), ("run_claude", self.fake_claude),
+                           ("desktop_installed", lambda: False)):
+            p = mock.patch.object(ask, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def link(self, sid):
+        data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+        data.update(agent_session=sid, working_dir=str(self.work))
+        self.s.write(data)
+
+    def fake_claude(self, cli, args, cwd=None, timeout=30):
+        self.calls.append((list(args), cwd))
+        if args[:2] == ["agents", "--json"]:
+            return 0, json.dumps(self.running)
+        if args[0] == "stop":
+            self.running = [r for r in self.running if not r["sessionId"].startswith(args[1])]
+            return 0, "stopped"
+        return self.reply
+
+    def bg_calls(self):
+        return [c for c in self.calls if c[0][0] == "--bg"]
+
+    def done(self, choice=True):
+        st, out = self.api("/api/event", {"type": "done", "continue": choice})
+        self.assertEqual(st, 200)
+        return out
+
+    def test_resumes_the_session_once_in_its_own_folder(self):
+        st = self.api("/api/agent")[1]
+        self.assertEqual((st["available"], st["how"], st["cwd"]), (True, "resume", str(self.work)))
+        out = self.done()
+        self.assertTrue(out["agent"]["continued"])
+        (args, cwd), = self.bg_calls()
+        self.assertEqual(args[:3], ["--bg", "--resume", SID])
+        self.assertEqual(cwd, str(self.work))
+        self.assertIn(str(ask.load_set(self.s.dir)[0]), args[3])  # points at the set (resolved: 8.3 names differ)
+        self.assertFalse(ask.continue_agent(self.s.dir)["continued"])  # the same All done never resumes twice
+        self.assertEqual(len(self.bg_calls()), 1)
+        self.assertEqual(ask.pending_sets(), [])
+        self.assertEqual(ask.load_events(self.s.dir)[-1]["type"], "continued")
+
+    def test_unticked_box_starts_nothing_and_refuses_the_waiter(self):
+        out = self.done(False)
+        self.assertNotIn("agent", out)
+        self.assertEqual(self.bg_calls(), [])
+        self.assertEqual(ask.claim_wake(self.s.dir, "wait", honor_choice=True)["reason"], "person-continues")
+        self.assertTrue(ask.claim_wake(self.s.dir, "read")["claimed"])  # reading the answers still picks them up
+
+    def test_a_waiting_agent_is_left_to_continue_itself(self):
+        w = ask.register_waiter(self.s.dir)
+        self.addCleanup(w.unlink, missing_ok=True)
+        self.assertEqual(self.api("/api/agent")[1]["how"], "waiting")
+        self.assertTrue(self.done()["agent"]["continued"])
+        self.assertEqual(self.bg_calls(), [])
+        self.assertTrue(ask.claim_wake(self.s.dir, "wait", honor_choice=True)["claimed"])
+
+    def test_wait_done_registers_a_waiter_only_while_it_waits(self):
+        run_cli("status", self.s.dir, "--wait-done", "--timeout", "0", "--interval", "0")
+        self.assertEqual(list((self.s.dir / "wake").glob("waiter-*.json")), [])
+
+    def test_unreachable_agents_disable_the_box_with_a_reason(self):
+        self.running = [{"sessionId": SID, "kind": "interactive", "status": "idle", "name": "askwright-57", "pid": 7}]
+        st = self.api("/api/agent")[1]
+        self.assertFalse(st["available"])
+        self.assertIn("askwright-57", st["detail"])
+        self.assertFalse(self.done()["agent"]["continued"])
+        self.assertEqual(self.bg_calls(), [])
+        self.running = []
+        ask._AGENT_LIST.update(t=0.0)
+        old = time.time() - (ask.AGENT_RESUME_DAYS + 1) * 86400
+        os.utime(self.transcript, (old, old))
+        self.assertIn("7 days ago", self.api("/api/agent")[1]["detail"])
+        self.transcript.unlink()
+        self.assertIn("not found", self.api("/api/agent")[1]["detail"])
+        with mock.patch.object(ask, "claude_cli", lambda: None):
+            self.assertIn("command line", self.api("/api/agent")[1]["detail"])
+        self.link("not-a-session")
+        self.assertIn("does not record", ask.agent_state(*ask.load_set(self.s.dir))["detail"])
+
+    def test_a_failed_list_disables_the_box(self):
+        with mock.patch.object(ask, "run_claude", lambda *a, **k: (1, "boom")):
+            st = self.api("/api/agent")[1]
+        self.assertFalse(st["available"])
+        self.assertIn("boom", st["detail"])
+
+    def test_a_failed_resume_leaves_the_set_pending(self):
+        self.reply = (1, "Workspace not trusted. Run `claude` in the folder once.\n")
+        out = self.done()
+        self.assertFalse(out["agent"]["continued"])
+        self.assertIn("not trusted", out["agent"]["detail"])
+        self.assertEqual(len(ask.pending_sets()), 1)
+        self.assertEqual(ask.load_events(self.s.dir)[-1]["type"], "continue-failed")
+
+    def test_restarts_only_its_own_idle_background_session(self):
+        self.done()
+        bg = {"sessionId": SID, "kind": "background", "status": "idle", "name": "bg", "pid": 7}
+        self.running = [bg]
+        ask._AGENT_LIST.update(t=0.0)
+        ask.append_event(self.s.dir, {"type": "added"})
+        out = self.done()
+        self.assertTrue(out["agent"]["continued"])
+        names = [c[0][0] for c in self.calls]
+        self.assertIn(["stop", "2cf188dd"], [c[0] for c in self.calls])
+        self.assertIn(["rm", "2cf188dd"], [c[0] for c in self.calls])  # off the list, or the resume makes a copy
+        last_bg = len(names) - 1 - names[::-1].index("--bg")
+        self.assertLess(names.index("stop"), names.index("rm"))
+        self.assertLess(names.index("rm"), last_bg)
+        self.assertEqual(len(self.bg_calls()), 2)
+        self.running = [bg]
+        (self.s.dir / "wake" / "resumed.json").unlink()  # a background session askwright did not start stays alone
+        ask._AGENT_LIST.update(t=0.0)
+        self.assertFalse(self.api("/api/agent")[1]["available"])
+
+    def test_a_copy_of_the_session_is_followed_next_time(self):
+        copy = "abcdef12-0000-4000-8000-000000000000"
+        self.reply = (0, "backgrounded · abcdef12\n")
+        self.running = [{"sessionId": copy, "kind": "background", "status": "busy", "name": "c", "pid": 9}]
+        out = self.done()
+        self.assertIn("copy", out["agent"]["detail"])
+        self.assertEqual(ask.resumed_record(self.s.dir)["session"], copy)
+        (self.transcript.parent / (copy + ".jsonl")).write_text(self.transcript.read_text(encoding="utf-8"),
+                                                                encoding="utf-8")
+        self.running[0]["status"] = "idle"
+        ask._AGENT_LIST.update(t=0.0)
+        st = ask.agent_state(*ask.load_set(self.s.dir))
+        self.assertEqual((st["session"], st["restart"]), (copy, "abcdef12"))
+
+
+    def vscode_set(self):
+        data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+        data["agent_app"] = "vscode"
+        self.s.write(data)
+
+    def test_vscode_sessions_get_the_open_in_vscode_link(self):
+        self.assertNotIn("vscode", self.api("/api/agent")[1])  # a session that does not run in VS Code
+        self.vscode_set()
+        self.assertEqual(self.api("/api/agent")[1]["vscode"], SID)
+        self.running = [{"sessionId": SID, "kind": "interactive", "status": "idle", "name": "askwright-57", "pid": 7}]
+        ask._AGENT_LIST.update(t=0.0)
+        st = self.api("/api/agent")[1]  # open in its tab: the box is off, the link brings the tab forward
+        self.assertEqual((st["available"], st["vscode"]), (False, SID))
+        self.assertIn("Open in VS Code", st["detail"])
+        with mock.patch.object(ask, "claude_cli", lambda: None):
+            self.assertEqual(self.api("/api/agent")[1]["vscode"], SID)
+        old = time.time() - (ask.AGENT_RESUME_DAYS + 1) * 86400
+        os.utime(self.transcript, (old, old))
+        self.assertNotIn("vscode", self.api("/api/agent")[1])  # VS Code could not find an old session either
+
+    def open_vscode(self, prompt="Continue P & 100% of it"):
+        runs = []
+
+        def fake_run(cmd, **kw):
+            runs.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        with mock.patch.object(ask, "vscode_cli", lambda: (["code-fake"], {})), \
+                mock.patch.object(ask, "VSCODE_FOCUS_SECONDS", 0), mock.patch.object(ask.subprocess, "run", fake_run):
+            st, out = self.api("/api/agent/vscode", {"prompt": prompt})
+        self.assertEqual(st, 200)
+        return out, runs
+
+    def test_open_in_vscode_brings_the_folder_forward_then_sends_the_link(self):
+        self.assertFalse(self.open_vscode()[0]["opened"])  # not a VS Code session
+        self.vscode_set()
+        out, runs = self.open_vscode()
+        self.assertTrue(out["opened"])
+        self.assertEqual(runs[0], ["code-fake", str(self.work)])  # the folder the session started in, first
+        self.assertEqual(runs[1][:2], ["code-fake", "--open-url"])
+        self.assertEqual(runs[1][2], "vscode://anthropic.claude-code/open?session=" + SID
+                         + "&prompt=Continue%20P%20%26%20100%25%20of%20it")
+        with mock.patch.object(ask, "vscode_cli", lambda: None):  # no command line: the page opens the link
+            out = self.api("/api/agent/vscode", {"prompt": "x"})[1]
+        self.assertEqual((out["opened"], out["link"].endswith("&prompt=x")), (False, True))
+
+    def test_open_in_vscode_frees_askwrights_own_background_session(self):
+        self.vscode_set()
+        self.done()
+        self.running = [{"sessionId": SID, "kind": "background", "status": "idle", "name": "bg", "pid": 7}]
+        ask._AGENT_LIST.update(t=0.0)
+        self.assertTrue(self.open_vscode()[0]["opened"])
+        cmds = [c[0][:2] for c in self.calls]
+        self.assertLess(cmds.index(["stop", "2cf188dd"]), cmds.index(["rm", "2cf188dd"]))
+        self.assertEqual(len(self.bg_calls()), 1)  # opening it in VS Code resumes nothing in the background
+
+    def test_claude_desktop_adopts_other_sessions(self):
+        self.assertNotIn("desktop", self.api("/api/agent")[1])  # no Claude Desktop on this computer
+        launched = []
+        with mock.patch.object(ask, "desktop_installed", lambda: True), \
+                mock.patch.object(ask, "launch_link", lambda link: launched.append(link) or True):
+            self.assertEqual(self.api("/api/agent")[1]["desktop"], SID)
+            self.assertTrue(self.api("/api/agent/desktop", {})[1]["opened"])
+            self.assertEqual(launched, ["claude://resume?session=" + SID])
+            self.vscode_set()
+            st = self.api("/api/agent")[1]
+            self.assertNotIn("desktop", st)  # a VS Code session gets the VS Code button instead
+            self.assertFalse(self.api("/api/agent/desktop", {})[1]["opened"])
+        self.assertEqual(len(launched), 1)
+        with mock.patch.object(ask, "desktop_installed", lambda: True), \
+                mock.patch.object(ask, "launch_link", lambda link: False):
+            data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+            data.pop("agent_app")
+            self.s.write(data)
+            out = self.api("/api/agent/desktop", {})[1]  # nothing to hand it to: the page opens the link
+        self.assertEqual((out["opened"], out["link"]), (False, "claude://resume?session=" + SID))
+
+    def test_vscode_cli_runs_code_exe_and_cli_js_not_code_cmd(self):
+        base = Path(self.home) / "VS Code"
+        (base / "bin").mkdir(parents=True)
+        (base / "abc" / "resources" / "app" / "out").mkdir(parents=True)
+        (base / "Code.exe").write_bytes(b"")
+        (base / "abc" / "resources" / "app" / "out" / "cli.js").write_bytes(b"")
+        cmd = base / "bin" / "code.cmd"
+        cmd.write_text('@echo off\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n'
+                       '"%~dp0..\\Code.exe" "%~dp0..\\abc\\resources\\app\\out\\cli.js" %*\r\n', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"ASKWRIGHT_CODE": str(cmd)}):
+            argv, env = ask.vscode_cli()
+        self.assertEqual([Path(a).name for a in argv], ["Code.exe", "cli.js"])
+        self.assertEqual(env["ELECTRON_RUN_AS_NODE"], "1")
+        cmd.write_text("@echo off\r\nsomething else %*\r\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"ASKWRIGHT_CODE": str(cmd)}):
+            self.assertIsNone(ask.vscode_cli())  # an unknown launcher is not run through cmd.exe
+
+
+class ContinueAgentRemoteTests(RemoteCase):
+    def test_other_remote_people_cannot_see_or_start_the_agent(self):
+        self.assertFalse(self.remote("GET", "/api/set", login=self.FRIEND)[1]["owner"])
+        self.assertEqual(self.remote("GET", "/api/agent", login=self.FRIEND)[0], 403)
+        with mock.patch.object(ask, "continue_agent") as cont:
+            st = self.remote("POST", "/api/event", {"type": "done", "continue": True}, login=self.FRIEND)[0]
+        self.assertEqual(st, 200)
+        cont.assert_not_called()
+        self.assertNotIn("continue", ask.load_events(self.s.dir)[-1])
+
+    def test_the_owner_may_continue_the_agent_from_another_device(self):
+        state = {"ok": True, "available": True, "how": "resume", "session": "s", "cwd": "/srv/secret-folder",
+                 "vscode": "s", "desktop": "s", "detail": "All done resumes it in /srv/secret-folder."}
+        self.assertTrue(self.remote("GET", "/api/set")[1]["owner"])
+        with mock.patch.object(ask, "agent_state", lambda d, data: state):
+            st, out = self.remote("GET", "/api/agent")
+        self.assertEqual(st, 200)
+        self.assertTrue(out["available"])
+        self.assertNotIn("secret", json.dumps(out))  # no folders, sessions or open buttons on another device
+        self.assertFalse({"vscode", "desktop", "cwd", "session"} & set(out))
+        with mock.patch.object(ask, "continue_agent", lambda d: dict(state, continued=True)):
+            st, out = self.remote("POST", "/api/event", {"type": "done", "continue": True})
+        self.assertTrue(out["agent"]["continued"])
+        self.assertNotIn("secret", json.dumps(out))
+        ev = ask.load_events(self.s.dir)[-1]
+        self.assertEqual((ev["continue"], ev["by"]), (True, self.OWNER))
+        for path in ("/api/agent/vscode", "/api/agent/desktop"):  # opening an app happens at the computer
+            self.assertEqual(self.remote("POST", path, {"prompt": "x"})[0], 403)
+
+
+class ContinueAgentCliTests(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="askw-home-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+
+    def new(self, *extra, env=None):
+        target = Path(self.home) / ("s%d" % len(list(Path(self.home).iterdir())))
+        with mock.patch.dict(os.environ, env or {}):
+            code, out = run_cli("new", target, "--title", "T", "--project", "P", "--project-description", "D", *extra)
+        f = target / "questions.json"
+        return out, json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+    def test_new_links_the_agent_session(self):
+        self.assertEqual(self.new(env={"CLAUDE_CODE_SESSION_ID": SID})[1]["agent_session"], SID)
+        other = "00000000-0000-4000-8000-000000000000"
+        self.assertEqual(self.new("--agent-session", other, env={"CLAUDE_CODE_SESSION_ID": SID})[1]["agent_session"],
+                         other)
+        self.assertNotIn("agent_session", self.new()[1])
+        out, data = self.new("--agent-session", "nope")
+        self.assertFalse(out["ok"])
+        self.assertIsNone(data)
+
+    def test_new_records_a_vscode_session(self):
+        vs = {"CLAUDE_CODE_SESSION_ID": SID, "CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
+        self.assertEqual(self.new(env=vs)[1]["agent_app"], "vscode")
+        self.assertNotIn("agent_app", self.new(env={"CLAUDE_CODE_SESSION_ID": SID, "CLAUDE_CODE_ENTRYPOINT": "cli"})[1])
+        self.assertEqual(self.new("--agent-session", SID, "--agent-app", "vscode")[1]["agent_app"], "vscode")
+        self.assertNotIn("agent_app", self.new(env={"CLAUDE_CODE_ENTRYPOINT": "claude-vscode"})[1])  # no session
+
+    def test_lint_checks_agent_session(self):
+        self.assertIn("agent-session", lint(lambda d: d.update(agent_session="x"))[0])
+        self.assertNotIn("agent-session", lint(lambda d: d.update(agent_session=SID))[0])
+        self.assertIn("agent-app", lint(lambda d: d.update(agent_app="emacs"))[0])
+        self.assertNotIn("agent-app", lint(lambda d: d.update(agent_app="vscode"))[0])
+
+    def test_run_claude_drops_the_agent_identity_and_flattens_cmd_arguments(self):
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen.update(cmd=cmd, env=kw["env"])
+            return subprocess.CompletedProcess(cmd, 0, "out", "")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_MESSAGING_TOKEN": "t", "CLAUDE_CODE_SESSION_ID": SID}), \
+                mock.patch.object(ask.subprocess, "run", fake_run):
+            self.assertEqual(ask.run_claude("claude.cmd", ["-p", "a\nb"]), (0, "out"))
+        self.assertNotIn("CLAUDE_CODE_MESSAGING_TOKEN", seen["env"])
+        self.assertNotIn("CLAUDE_CODE_SESSION_ID", seen["env"])
+        self.assertEqual(seen["cmd"][-1], "a b")
 
 
 class SweepTests(unittest.TestCase):

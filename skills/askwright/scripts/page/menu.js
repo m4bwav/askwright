@@ -30,7 +30,8 @@
   document.body.append(shade, drawer);
   btn.setAttribute("aria-controls", "side-menu");
   btn.setAttribute("aria-expanded", "false");
-  let tools = null, projects = null, lastFocus = null;
+  let tools = null, projects = null, lastFocus = null, isOpen = false, hideTimer = 0;
+  const SLIDE_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 130;
 
   // One line per item: the label, and an optional short muted tag on the right (a count or a time).
   const link = (label, href, tag, current) => {
@@ -107,30 +108,36 @@
     tools = t.tools || [];
     projects = (p.projects || []).filter((x) => x && x.slug).map((x) => ({name: x.name || x.slug, href: "/projects/" + encodeURIComponent(x.slug),
       pending: +x.pending || 0, when: x.last_worked || x.updated || ""}));
-    if (!drawer.hidden) build();
+    if (isOpen) build();
   }
 
   function open() {
     lastFocus = document.activeElement;
     build();
+    clearTimeout(hideTimer);
+    isOpen = true;
     drawer.hidden = shade.hidden = false;
+    void drawer.offsetWidth;  // start from the off-screen position so the slide runs
+    drawer.classList.add("shown"); shade.classList.add("shown");
     btn.setAttribute("aria-expanded", "true");
     document.body.classList.add("side-open");
     (drawer.querySelector("a, button") || drawer).focus();
     loadTools();
   }
   function close() {
-    if (drawer.hidden) return;
-    drawer.hidden = shade.hidden = true;
+    if (!isOpen) return;
+    isOpen = false;
+    drawer.classList.remove("shown"); shade.classList.remove("shown");
+    hideTimer = setTimeout(() => { drawer.hidden = shade.hidden = true; }, SLIDE_MS);
     btn.setAttribute("aria-expanded", "false");
     document.body.classList.remove("side-open");
     (lastFocus && lastFocus.isConnected ? lastFocus : btn).focus();
   }
-  btn.addEventListener("click", () => (drawer.hidden ? open() : close()));
+  btn.addEventListener("click", () => (isOpen ? close() : open()));
   shade.addEventListener("click", close);
   drawer.addEventListener("click", (e) => { if (e.target.closest("a[href]") && !e.target.closest("a[target]")) close(); });
   document.addEventListener("keydown", (e) => {
-    if (drawer.hidden) return;
+    if (!isOpen) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
     if (e.key === "Tab") {  // keep focus inside the open menu
       const f = [...drawer.querySelectorAll("a[href], button")];

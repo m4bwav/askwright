@@ -990,6 +990,7 @@ class SideMenuTests(PageCase):
         menu = p.locator("#side-menu")
         menu.wait_for(state="visible")
         self.assertEqual(p.get_attribute("#menu-btn", "aria-expanded"), "true")
+        self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#side-menu')).transitionProperty"), "transform")
         for href in ("/sessions", "/sessions#projects", "/sessions#unconsumed"):
             self.assertEqual(menu.locator('a[href="%s"]' % href).count(), 1, href)
         self.assertEqual(menu.get_by_role("button", name="All questions").count(), 1)

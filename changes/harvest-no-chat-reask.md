@@ -1,0 +1,6 @@
+bump: minor
+
+### C-20261205-15 · 2026-12-05 · The start hook names sets still waiting on the person and says not to re-ask them in chat
+- because: user request (harvest of Plannotator's Inbox rule: a decision left on the page stays there)
+- files: skills/askwright/scripts/ask.py (pending), skills/askwright/SKILL.md (Step 4, Step 6), tests/test_ask.py (WakeTests), evals/evals.json (action-no-chat-reask), RESEARCH.md (Open questions)
+- `ask.py pending` gains a `waiting` list (and `waiting_more`): open sets for this folder with unanswered questions and no standing All done, active within the pending window, not dismissed or used, at most 5, newest first, each with title, open count and link. The start hook names them and adds one line: those questions stay on the page; when the person writes in chat, say which sets wait and give the link, never ask them again in chat or with AskUserQuestion, and close one answered in chat with `--withdrawn`. SKILL.md says the same in Step 4 and Step 6 within the same body size. `pending --hook` now always exits 0: it exited 1, so hooks.json's `python3 ... || python ...` ran it twice wherever both work, and two JSON objects on stdout lost the hook's context.

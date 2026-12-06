@@ -20,6 +20,9 @@ Topic: Agents asking people to decide: question sets served as one-question-per-
 - Whether Claude Code now advertises MCP elicitation (R-A04), and Codex's official `request_user_input` schema: both matter only for a later native front-end.
 - Synthetic paste under Playwright in Firefox and WebKit (only Chromium-family browsers were tested).
 - Safari playback of the served media (Range is implemented and tested at the HTTP level; no Safari run yet).
+- Plannotator's per-question "Stopped:" and "Holds up:" lines: not built, since none of 117 open local questions said the agent could not go on. A later option: a live "agent is waiting now" record written by `status --wait-done`.
+- Sending one answer mid-round (Plannotator's "Send now"): not built, it conflicts with the round model; PR #140 resumes the session on All done instead.
+- Import and export of Plannotator's `:::question` blocks: choice, multi and text map directly, Recommended to the hidden guess, Stakes to `why`, Reversible to `reversible`, Shows to media. Build only if a user asks.
 
 ## Search plan
 

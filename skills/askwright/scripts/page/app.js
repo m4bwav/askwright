@@ -183,6 +183,7 @@
       pl.title = "Open the project page" + (S.project.path ? " (" + S.project.path + ")" : "");
       pl.href = "/projects/" + encodeURIComponent(S.project.slug || "");
     }
+    S.remote = !!d.remote;
     if (d.remote) {
       if (S.project) { pl.removeAttribute("href"); pl.title = ""; }
       document.querySelectorAll('a[href="/sessions"]').forEach((a) => { a.hidden = true; });
@@ -1718,14 +1719,25 @@
     if (counts.unanswered) lead.push(counts.unanswered + " not answered");
     const msg = h("p", { class: "done-msg", role: "status" });
     if (S.study) return renderStudyFinish(list, counts, msg);
-    const finish = (type) => async () => {
+    const agent = agentChoice();
+    const finish = (type) => async (e) => {
       await flush();
+      const btn = e && e.currentTarget;
+      const go = type === "done" && agent.wanted();
+      const body = { type };
+      if (type === "done" && !agent.box.disabled) body.continue = go;
+      if (go) { msg.textContent = "Saving, then starting the agent…"; if (btn) btn.disabled = true; }
       try {
-        await api("/api/event", post({ type }));
-        msg.textContent = type === "done"
-          ? "Thank you. Your answers are saved; the agent can read them now. You can close this tab."
-          : "Saved. Come back to this page any time; it opens where you left off.";
-      } catch (e) { showBanner("Could not record that: " + e.message + "."); }
+        const r = await api("/api/event", post(body));
+        const a = r.agent;
+        if (type !== "done") msg.textContent = "Saved. Come back to this page any time; it opens where you left off.";
+        else if (a && a.continued) msg.textContent = "Thank you. Your answers are saved. " + (a.how === "waiting"
+          ? "The waiting agent picks them up now." : a.detail) + " You can close this tab.";
+        else if (a) msg.textContent = "Your answers are saved, but the agent did not continue. " + a.detail + " Copy the prompt below to continue it yourself.";
+        else if (body.continue === false) msg.textContent = "Thank you. Your answers are saved. Copy the prompt below to continue the agent yourself.";
+        else msg.textContent = "Thank you. Your answers are saved; the agent can read them now. You can close this tab.";
+      } catch (err) { showBanner("Could not record that: " + err.message + "."); }
+      if (btn) btn.disabled = false;
     };
     main.replaceChildren(...kept(h("h1", { tabindex: "-1", text: "Check your answers" }),
       h("p", { text: lead.join(", ") + "." }),
@@ -1734,6 +1746,7 @@
       counts.unanswered + counts.note_only
         ? h("p", { class: "hint", text: "Questions without a choice reach the agent as not answered; it will not guess for you." })
         : null,
+      agent.row,
       h("div", { class: "finish-actions" },
         h("button", { type: "button", class: "btn", text: "I'm done for now", onclick: finish("pause") }),
         h("button", { type: "button", class: "btn primary", text: "All done", onclick: finish("done") })),
@@ -1743,6 +1756,24 @@
         h("p", { text: "Copy a prompt that tells your agent to read these answers, act on them and carry on with the work the questions were for. Paste it into the agent's chat." }),
         h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt })),
       S.github ? ghBox() : null));
+  }
+
+  // "Continue with agent": ticked by default when the server can reach the session that asked (it resumes it on
+  // All done); unticked and disabled, with the reason, when it cannot. Unticking means the person continues it.
+  function agentChoice() {
+    const box = h("input", { type: "checkbox", id: "continue-agent", disabled: true, "aria-describedby": "continue-agent-why" });
+    const why = h("p", { class: "hint", id: "continue-agent-why", text: S.remote
+      ? "Only the computer that asked can continue the agent; tell it you are done instead."
+      : "Looking for the agent that asked…" });
+    const row = h("div", { class: "agent-choice" }, h("label", null, box, " Continue with agent"), why);
+    if (!S.remote) {
+      api("/api/agent").then((r) => {
+        box.disabled = !r.available;
+        box.checked = !!r.available;
+        why.textContent = r.detail || "";
+      }).catch((e) => { why.textContent = "Could not look for the agent: " + e.message + "."; });
+    }
+    return { box, row, wanted: () => !box.disabled && box.checked };
   }
 
   // ------------------------------------------------------------ GitHub: post the answers back to the comment that asked

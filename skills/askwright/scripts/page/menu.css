@@ -21,9 +21,10 @@
 .side-shade { opacity: 0; transition: opacity .12s linear; }
 .side-shade.shown { opacity: 1; transition-duration: .15s; }
 @media (prefers-reduced-motion: reduce) { .side-menu, .side-shade { transition: none; } }
-.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 .5rem 0 1rem; }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: .4rem .6rem .5rem 1rem; }
 .side-brand { font-weight: 700; color: var(--m-accent); }
-.side-close { width: 2.5rem; height: 2.5rem; border: 0; border-radius: .5rem; background: transparent; color: var(--m-fg); font-size: 1.5rem; cursor: pointer; }
+.side-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: .4rem; background: transparent; color: var(--m-muted); font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.side-close:hover { color: var(--m-fg); }
 .side-close:hover { background: var(--m-hover); }
 .side-menu section { border-top: 1px solid var(--m-line); padding: .35rem 0; }
 .side-menu h2 { margin: .15rem 1rem .15rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--m-muted); }

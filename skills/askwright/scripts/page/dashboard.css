@@ -1,3 +1,4 @@
+/* harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05 */
 /* Every colour is a variable, set once here for light and once below for dark. Links, buttons and the selected
    tab follow the teal of the askwright icon. */
 :root {
@@ -135,7 +136,7 @@ section h2 { font-size: 1.15rem; margin: 28px 0 12px; }
 @media (max-width: 520px) {
   main { padding: 24px 16px; }
   article { padding: 18px; }
-  #filters > div, #refresh { width: 100%; }
+  #filters > div, #refresh, #notify { width: 100%; }
 }
 #tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid var(--line); margin: 8px 0 20px; }
 #tabs [role=tab] { border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; margin-bottom: -2px; background: none; font-weight: 650; color: var(--muted); }

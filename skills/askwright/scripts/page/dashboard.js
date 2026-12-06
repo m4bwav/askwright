@@ -1,4 +1,5 @@
 "use strict";
+// harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05
 const token = document.querySelector('meta[name="ask-token"]').content;
 const sessions = document.querySelector("#sessions");
 const search = document.querySelector("#search");
@@ -17,6 +18,7 @@ const showBroken = document.querySelector("#show-broken");
 const error = document.querySelector("#error");
 let rows = [];
 let snapshot = null;
+let pendingBefore = null;  // id -> pending at the last poll; null until the first list, which never notifies
 let refreshTask = null;
 let opening = false;
 let changing = false;
@@ -55,7 +57,27 @@ function report(message) {
   askError(error, message, refresh);
 }
 
+// The tab title counts every question waiting in the Inbox, whatever the filters show.
+const inbox = () => rows.filter(row => !row.error && (row.state || "inbox") === "inbox");
+function tabTitle() {
+  askNotify.count("askwright | All sessions", inbox().reduce((sum, row) => sum + (row.pending || 0), 0));
+}
+
+// Inbox sessions whose open count rose since the last poll raise one desktop notice (when hidden and turned on).
+function noticeNew() {
+  const before = pendingBefore;
+  pendingBefore = new Map(rows.map(row => [row.id, row.pending || 0]));
+  if (!before) return;
+  const grew = inbox().map(row => [row, (row.pending || 0) - (before.get(row.id) || 0)]).filter(([, n]) => n > 0);
+  const total = grew.reduce((sum, [, n]) => sum + n, 0);
+  if (!total) return;
+  const what = total === 1 ? "1 new question" : `${total} new questions`;
+  askNotify.send(grew.length === 1 ? `${what} in ${grew[0][0].title || "a session"}` : `${what} in ${grew.length} sessions`,
+    "askwright-sessions");
+}
+
 function render() {
+  tabTitle();
   const focused = document.activeElement.dataset.focus;
   const term = search.value.trim().toLowerCase();
   const inView = rows.filter(row => (row.state || "inbox") === view);
@@ -492,6 +514,7 @@ async function loadSessions() {
     if (snapshot !== next) {
       rows = data.sessions;
       snapshot = next;
+      noticeNew();
       const selected = product.value;
       product.replaceChildren(new Option("All products", ""));
       for (const value of [...new Set(rows.map(row => row.product).filter(Boolean))].sort()) {
@@ -580,6 +603,7 @@ document.addEventListener("keydown", event => {
   }
 });
 document.querySelector("#refresh").addEventListener("click", refresh);
+askNotify.control(document.querySelector("#notify"), text => { document.querySelector("#action-status").textContent = text; });
 window.addEventListener("pageshow", refresh);
 refresh();
 setInterval(refresh, 5000);

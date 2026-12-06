@@ -72,6 +72,8 @@ a { color: #1d4f8c; }
 .projects li { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #ced7e0; border-radius: 999px; background: #fff; }
 .projects li a { font-weight: 650; }
 .crumbs { font-size: .95rem; }
+.crumbs [aria-current] { font-weight: 650; }
+.brand a.chip { margin-left: .5rem; font-size: .85rem; font-weight: 600; letter-spacing: 0; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 16px 0 0; }
 .facts dt { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #46586e; }
 .facts dd { margin: 2px 0 0; font-weight: 650; }

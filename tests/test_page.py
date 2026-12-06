@@ -488,6 +488,19 @@ class DashboardPageTests(PageCase):
         p.wait_for_function("() => document.querySelectorAll('#sets .set-card').length === 5")
         self.assertIn("sets-page=2", p.url)
 
+    def test_breadcrumb_ends_with_this_project_and_no_grindwright_link(self):
+        # A bare "grindwright" link right after "Projects" read as the name of the current project.
+        self.serve(sets=1, links={"grindwright": "/grind/reel/"})
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        p.wait_for_function("document.querySelector('#crumb-name').textContent === 'Reel'")
+        crumbs = p.locator("nav.crumbs")
+        self.assertTrue(" ".join(crumbs.inner_text().split()).endswith("/ Projects / Reel"))  # the first step may be an icon
+        self.assertEqual(crumbs.locator("[aria-current=page]").inner_text(), "Reel")
+        self.assertEqual(crumbs.locator("a").count(), 2)
+        self.assertEqual(p.locator("a[href='/grind/reel/']").count(), 0)
+        self.assertEqual(p.locator("a", has_text="grindwright").count(), 0)
+
     def test_completed_sets_hidden_until_show_completed(self):
         self.serve(sets=2, answered=3)
         p = self.page

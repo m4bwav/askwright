@@ -1,6 +1,7 @@
 "use strict";
 const token = document.querySelector('meta[name="ask-token"]').content;
 const slug = decodeURIComponent(location.pathname.split("/").pop());
+document.querySelector("#crumb-name").textContent = slug;  // the name replaces it once the project loads
 const STATUS = {"active": "Active", "needs-direction": "Needs direction", "paused": "Paused", "done": "Done"};
 const KINDS = {prompt: "Prompt run", note: "Note", status: "Status", direction: "Needs direction", set: "Question set"};
 let project = null;
@@ -170,6 +171,7 @@ function renderSets(p) {
 function render(p) {
   document.title = `askwright | ${p.name}`;
   document.querySelector("#name").textContent = p.name;
+  document.querySelector("#crumb-name").textContent = p.name;
   const status = document.querySelector("#status");
   status.textContent = STATUS[p.status] || p.status;
   status.dataset.status = p.status;
@@ -332,9 +334,13 @@ async function loadAgents() {
   }
 }
 
+// Links to other plugins' pages. None goes in the breadcrumb: a bare "grindwright" link right after Projects once
+// read as the name of the current project. The grind board link is left out: the Grind board section holds what
+// matters, and the mounted grind page showed grindwright's empty shell with no project name.
 function renderLinks(p) {
+  const links = Object.assign({}, p.links || {});
+  delete links.grindwright;
   const box = document.querySelector("#plugin-links");
-  const links = p.links || {};
   box.replaceChildren(...Object.entries(links).filter(([k]) => k !== "steerwright" || !document.querySelector('a[href="/go/steerwright"]'))
     .map(([k, href]) => { const a = node("a", k, "chip secondary"); a.href = href; a.title = `${k} page for this project`; return a; }));
 }

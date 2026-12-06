@@ -2342,9 +2342,9 @@ class ContinueAgentTests(ServerCase):
         self.assertEqual(self.bg_calls(), [])
         self.running = []
         ask._AGENT_LIST.update(t=0.0)
-        old = time.time() - (ask.PENDING_DAYS + 1) * 86400
+        old = time.time() - (ask.AGENT_RESUME_DAYS + 1) * 86400
         os.utime(self.transcript, (old, old))
-        self.assertIn("days ago", self.api("/api/agent")[1]["detail"])
+        self.assertIn("7 days ago", self.api("/api/agent")[1]["detail"])
         self.transcript.unlink()
         self.assertIn("not found", self.api("/api/agent")[1]["detail"])
         with mock.patch.object(ask, "claude_cli", lambda: None):
@@ -2417,7 +2417,7 @@ class ContinueAgentTests(ServerCase):
         self.assertIn("Open in VS Code", st["detail"])
         with mock.patch.object(ask, "claude_cli", lambda: None):
             self.assertEqual(self.api("/api/agent")[1]["vscode"], SID)
-        old = time.time() - (ask.PENDING_DAYS + 1) * 86400
+        old = time.time() - (ask.AGENT_RESUME_DAYS + 1) * 86400
         os.utime(self.transcript, (old, old))
         self.assertNotIn("vscode", self.api("/api/agent")[1])  # VS Code could not find an old session either
 

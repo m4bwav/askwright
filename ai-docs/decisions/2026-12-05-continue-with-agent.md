@@ -11,7 +11,8 @@ cannot be reached, so All done can hand the answers straight back to the session
   leave two diverging conversations. The reason tells the person to say "done" in its window or copy the prompt.
 - **Remote people never see or start an agent.** `GET /api/agent` is not in `REMOTE_GET`; a remote All done records
   no `continue` value.
-- **Stale means the session's transcript is older than 30 days** (`PENDING_DAYS`, the same window as `pending`).
+- **Stale means the session's transcript has not changed for 7 days** (`AGENT_RESUME_DAYS`; the owner's answer:
+  after a week other sessions have usually changed the project under it). Built first as 30 days (`PENDING_DAYS`).
 - **askwright restarts only a background session it resumed itself for this set, and only while it is idle.**
 - **The prompt is the set's continue prompt** (pointers to the set, no answer text); the session keeps its own
   permission mode, and askwright passes no permission flag.

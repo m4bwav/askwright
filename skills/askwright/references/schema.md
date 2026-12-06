@@ -283,7 +283,7 @@ with the reason otherwise:
   waiting agent continues on its own.
 - The set has an `agent_session`, Claude Code's `claude` command is found (`ASKWRIGHT_CLAUDE`, the PATH, or
   `$CLAUDE_CODE_EXECPATH`), the session is not running (`claude agents --json`), and its transcript is on this
-  computer, under 30 days old, with its folder still there. A background session askwright itself resumed for the
+  computer, active in the last 7 days, with its folder still there. A background session askwright itself resumed for the
   set and that is idle counts as not running: it is stopped and taken off the background list (`claude rm`, which
   keeps the conversation) first, since Claude Code resumes a listed session as a copy. When it makes a copy anyway,
   `wake/resumed.json` follows the copy, so the next round resumes the latest work.
@@ -297,7 +297,7 @@ writes `wake/resumed.json`. Unticked, `status --wait-done --claim` returns `clai
 `person-continues`, so a waiting agent does not continue: the person does, with the copied prompt.
 
 A set whose `agent_app` is `vscode` also gets an "Open in VS Code" button beside "Copy prompt to continue", while
-the session's transcript is under 30 days old (`GET /api/agent` returns its id as `vscode`), whether the box is
+the session was active in the last 7 days (`GET /api/agent` returns its id as `vscode`), whether the box is
 ticked or not. Claude Code's VS Code extension handles `vscode://anthropic.claude-code/open?session=<id>&prompt=<text>`:
 it resumes the session in a tab with the prompt typed in, for the person to send. A window lists only the sessions
 of its own folder (another folder's session opens as a new one), and a link goes to the window last in front, so

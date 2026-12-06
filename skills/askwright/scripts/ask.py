@@ -3572,6 +3572,7 @@ CHILD_ENV_DROP = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_
                   "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR")
 AGENT_LIST_SECONDS = 10
 AGENT_APPS = ("vscode",)
+AGENT_RESUME_DAYS = 7  # owner's ruling: after a week other sessions have usually changed the project under it
 VSCODE_LINK = "vscode://anthropic.claude-code/open?session={session}&prompt={prompt}"
 VSCODE_FOCUS_SECONDS = 2
 _AGENT_LIST = {"t": 0.0, "cli": None, "rows": None, "error": None}
@@ -3704,7 +3705,7 @@ def agent_state(d, data):
     if mine.get("from") == sid and isinstance(mine.get("session"), str) and SESSION_ID_RE.match(mine["session"]):
         sid = mine["session"]  # an earlier round continued in a copy of the session: that copy holds the latest work
     t = session_transcript(sid)
-    fresh = bool(t) and time.time() - t.stat().st_mtime <= PENDING_DAYS * 86400
+    fresh = bool(t) and time.time() - t.stat().st_mtime <= AGENT_RESUME_DAYS * 86400
     if fresh and data.get("agent_app") == "vscode":
         link["vscode"] = sid
     if live_waiters(d):
@@ -3730,7 +3731,8 @@ def agent_state(d, data):
     if not t:
         return off("The agent's session was not found on this computer.")
     if not fresh:
-        return off(f"The agent's session ended more than {PENDING_DAYS} days ago.")
+        return off(f"The agent's session was last active more than {AGENT_RESUME_DAYS} days ago: other work has "
+                   "likely changed the project since, so start a fresh session with the prompt below.")
     cwd = session_folder(t) or data.get("working_dir")  # the session's own spelling: Claude Code's trust is keyed by it
     if not isinstance(cwd, str) or not Path(cwd).is_dir():
         return off("The agent's working folder no longer exists.")

@@ -2307,7 +2307,7 @@ class ContinueAgentTests(ServerCase):
         (args, cwd), = self.bg_calls()
         self.assertEqual(args[:3], ["--bg", "--resume", SID])
         self.assertEqual(cwd, str(self.work))
-        self.assertIn(str(self.s.dir), args[3])  # the continue prompt points at the set
+        self.assertIn(str(ask.load_set(self.s.dir)[0]), args[3])  # points at the set (resolved: 8.3 names differ)
         self.assertFalse(ask.continue_agent(self.s.dir)["continued"])  # the same All done never resumes twice
         self.assertEqual(len(self.bg_calls()), 1)
         self.assertEqual(ask.pending_sets(), [])

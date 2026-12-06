@@ -219,21 +219,6 @@ class DashboardPageTests(PageCase):
         p.click("#tab-projects")
         p.wait_for_selector("#projects .status:has-text('Needs direction')")
 
-    def test_remote_inbox_copies_no_prompt_or_path(self):
-        def add_flag(route):
-            r = route.fetch()
-            route.fulfill(response=r, body=json.dumps(dict(r.json(), remote=True)))
-        p = self.page
-        p.route("**/api/sessions", add_flag)
-        p.goto(self.url + "sessions")
-        p.check("#show-all")
-        p.wait_for_selector("#sessions .toggle")
-        p.locator("#sessions .toggle").first.click()
-        p.wait_for_selector("#sessions .detail .actions")
-        self.assertEqual(p.locator("#sessions button.copy").count(), 0)
-        self.assertGreater(p.locator("#sessions button.open").count(), 0)
-        self.assertEqual(self.errors, [])
-
     def test_hover_underlines_only_the_words(self):
         p = self.page
         p.goto(self.url + "sessions")
@@ -1059,18 +1044,6 @@ class RemotePageTests(PageCase):
         self.assertEqual(self.errors, [])
         self.assertFalse(p.locator('a[href="/sessions"]').first.is_visible())
         self.assertIsNone(p.get_attribute("#project-line", "href"))
-
-    def test_owners_remote_inbox_keeps_its_links(self):
-        def add_flag(route):
-            r = route.fetch()
-            route.fulfill(response=r, body=json.dumps(dict(r.json(), remote=True, hub=True, owner=True,
-                                                            project={"name": "Some project", "slug": "some-project"})))
-        self.page.route("**/api/set", add_flag)
-        p = self.open()
-        self.assertEqual(self.errors, [])
-        self.assertTrue(p.locator('a[href="/sessions"]').first.is_visible())
-        self.assertEqual(p.get_attribute("#project-line", "href"), "/projects/some-project")
-        self.assertIsNone(p.evaluate("document.body.dataset.remote || null"))
 
     def test_held_answer_tells_the_person(self):
         p = self.open()

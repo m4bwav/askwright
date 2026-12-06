@@ -185,11 +185,10 @@
       pl.href = "/projects/" + encodeURIComponent(S.project.slug || "");
     }
     S.remote = !!d.remote;
-    // The owner's remote inbox (ask.py dashboard --remote) keeps the links to it; a set shared on its own hides them.
-    if (d.remote && !d.hub) document.body.dataset.remote = "1";
+    if (d.remote) document.body.dataset.remote = "1";
     if (S.firstLoad && window.askMenuVisit) window.askMenuVisit(d.set.title, S.project && S.project.name);
     S.owner = !!d.owner;  // on another device: signed in as the owner, who may continue the agent
-    if (d.remote && !d.hub) {
+    if (d.remote) {
       if (S.project) { pl.removeAttribute("href"); pl.title = ""; }
       document.querySelectorAll('a[href="/sessions"]').forEach((a) => { a.hidden = true; });
     }

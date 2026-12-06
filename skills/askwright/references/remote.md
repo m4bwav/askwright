@@ -34,10 +34,10 @@ network name). It opens the inbox and the project pages with every open set, and
 sets included, gets 403 on every page of it. It stays remote when a newer askwright replaces the server; `ask.py
 dashboard --stop` removes the proxy entry, and `ask.py dashboard --detach` brings the inbox back local only.
 
-What it leaves out, even for the owner: Open folder, Open in VS Code, Claude Desktop or the CLI, who-is-running,
-the grind board and chain runs, the other tools' pages, and anything else that runs a command or opens something on
-this computer. Folder and file paths are left out of the inbox and project pages too (a handoff shows as
-`ai-docs/HANDOFF.md`), so nothing copies a continue prompt, a path or a consume command there. Study sets stay local.
+The owner's login is trusted as the owner at the computer, so nothing is held back: folder paths, Open folder, the
+open-in-app buttons, who-is-running, the grind board, the other tools' pages and study sets all work as they do
+there, and answers are not held for screening (they are still marked `source: "remote"`). A lost or shared device
+is dealt with in Tailscale: revoke it, or run `ask.py remote --disable` (SECURITY.md).
 
 ## Each set (other people)
 

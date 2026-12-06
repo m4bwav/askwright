@@ -2196,11 +2196,6 @@ def grind_page(slug, sub):
 
 REMOTE_GET = ("/", "/index.html", "/favicon.ico", "/api/set")
 REMOTE_POST = ("/api/answer", "/api/event", "/api/attachment")
-# The shared server's own pages, for the owner's login only (ask.py dashboard --remote). Sets under /s/<key>/ keep
-# REMOTE_GET and REMOTE_POST; nothing here runs a command or opens anything on the computer.
-REMOTE_HUB_GET = ("/", "/index.html", "/sessions", "/favicon.ico", "/api/sessions", "/api/projects", "/api/project",
-                  "/api/menu")
-REMOTE_HUB_POST = ("/api/open", "/api/session-state", "/api/dismiss")
 FORWARD_HEADERS = ("Tailscale-User-Login", "Tailscale-User-Name", "X-Forwarded-For", "X-Forwarded-Host",
                    "X-Forwarded-Proto", "Forwarded")
 RATE_POSTS = 120  # per person, per minute
@@ -2373,14 +2368,13 @@ def make_server(set_dir, port=0, remote=None):
 
 
 def make_dashboard_server(port=0, remote=False):
-    """remote: the owner's login, and only theirs, may reach the inbox and every set through the proxy."""
+    """remote: the owner's login, and only theirs, reaches everything here through the proxy, as at the computer."""
     srv = Server(("127.0.0.1", port), Handler)
     srv.set_dir = state_dir() / "dashboard"
     srv.token = secrets.token_urlsafe(24)
     srv.lock = threading.Lock()
     srv.dashboard = True
     srv.remote_hub = bool(remote)
-    srv.rate = {}
     srv.sets = {}
     if port or os.environ.get("ASKWRIGHT_WARM_STEER"):  # warm steerwright's project scan before the first click
         threading.Thread(target=steer_module, daemon=True).start()
@@ -2494,7 +2488,7 @@ def remote_view(out):
     out["refs"] = links(out.get("refs"))
     out["continue_prompt"] = out["next_prompt"] = ""
     out["github"] = None
-    out["project"] = {k: out["project"].get(k) for k in ("name", "slug")} if out.get("project") else None
+    out["project"] = {"name": out["project"]["name"]} if out.get("project") else None
     for q in out["questions"]:
         q["refs"] = links(q.get("refs"))
         for m in (q.get("media") or []) + [m for o in q.get("options") or [] if isinstance(o, dict)
@@ -2502,34 +2496,6 @@ def remote_view(out):
             if m.get("missing"):
                 m["missing"] = "a file"
     return out
-
-
-REPO_NAME = re.compile(r"^(https?://\S+|[\w.-]+/[\w.-]+)$")
-
-
-def remote_row(row):
-    """A session row for the owner's other device: counts, titles and questions, no folder on this computer."""
-    row = dict(row, path="", continue_prompt="", next_prompt="")
-    if row.get("project"):
-        row["project"] = dict(row["project"], path="")
-    if row.get("error"):
-        row["error"] = "this set cannot be read on the computer"
-    return row
-
-
-def remote_project(rec):
-    """A project for the owner's other device: what it is and its sets, without its folders or file paths."""
-    rec = dict(rec, dirs=[], repos=[r for r in rec.get("repos") or [] if REPO_NAME.match(r)],
-               sets=[remote_row(r) for r in rec.get("sets") or []],
-               history=[{k: v for k, v in h.items() if k != "path"} for h in rec.get("history") or []])
-    for k in ("first_prompt", "last_prompt"):
-        if rec.get(k):
-            rec[k] = {x: v for x, v in rec[k].items() if x != "path"}
-    if "handoffs" in rec:
-        rec["handoffs"] = [dict(h, path="ai-docs/HANDOFF.md") for h in rec["handoffs"]]
-        rec["timeline"] = [{k: v for k, v in h.items() if k != "path"} for h in rec.get("timeline") or []]
-        rec["prompt_files"], rec["links"] = [], {}
-    return rec
 
 
 def github_of(d):
@@ -2644,14 +2610,11 @@ class Handler(BaseHTTPRequestHandler):
     def fail(self, code, msg):
         self.send_json(code, {"ok": False, "error": msg})
 
-    def fail_set(self, code, e):
-        """A set or session that cannot be read: the reason names its folder, so another device gets it in words."""
-        self.fail(code, "this set cannot be read on the computer" if self.by else str(e))
-
     # -- checks
     def gate(self):
-        """Local callers pass on Host. Anything that came through a proxy must be a named person on this set."""
-        srv, self.by = self.server, None
+        """Local callers pass on Host. Anything that came through a proxy must be a named person on this set, or the
+        owner on the remote shared server. self.limited: a named person's page, held to the set and its answers."""
+        srv, self.by, self.limited = self.server, None, False
         host = self.headers.get("Host", "")
         proxied = any(self.headers.get(h) is not None for h in FORWARD_HEADERS)
         if host in srv.allowed_hosts and not proxied:
@@ -2662,7 +2625,7 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(403, "wrong Host header")
             return False
         login = (self.headers.get("Tailscale-User-Login") or "").casefold()
-        if hub:  # the inbox and every set: the owner's login only, re-read from the record on every request
+        if hub:  # the owner's login is the owner at the computer; nobody else gets anything here
             if not login or login != cfg["owner"].casefold():
                 self.fail(403, "only the owner can open this page from another device")
                 return False
@@ -2676,27 +2639,13 @@ class Handler(BaseHTTPRequestHandler):
         if not login or login not in allowed:
             self.fail(403, "this person is not on the list for this set")
             return False
-        self.by = login
+        self.by, self.limited = login, True
         return True
 
     def is_owner(self):
         """A remote request signed in as the owner recorded by `ask.py remote --enable`."""
         cfg = load_remote() if self.by else None
         return bool(cfg and self.by == cfg["owner"].casefold())
-
-    def on_hub_page(self):
-        """The shared server's own pages (the inbox, projects), as opposed to one set under /s/<key>/."""
-        return getattr(self.server, "dashboard", False) and self.ctx is self.server
-
-    def remote_allowed(self, path):
-        """What a proxied request may reach. On the remote hub the owner gets the inbox and project pages; a set,
-        wherever it is served, keeps the set page's short list. Study sets stay local."""
-        if self.on_hub_page():
-            return path in REMOTE_HUB_GET or path in PAGE_FILES or bool(re.fullmatch(r"/projects/[a-z0-9-]+", path))
-        if getattr(self.server, "dashboard", False) and self.study_data():
-            return False
-        return path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/") or (
-            path == "/api/agent" and self.is_owner())
 
     def rate_ok(self):
         with self.server.lock:
@@ -2732,7 +2681,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.ctx = hub_set(self.server, m.group(1))
             except AskError as e:
-                self.fail_set(404, e)
+                self.fail(404, str(e))
                 return None
             path = m.group(2)
         return path
@@ -2743,30 +2692,31 @@ class Handler(BaseHTTPRequestHandler):
         path = self.route()
         if not path:
             return
-        if path == "/go/steerwright" and not self.by and self.headers.get("Sec-Fetch-Site") != "cross-site":
+        if path == "/go/steerwright" and not self.limited and self.headers.get("Sec-Fetch-Site") != "cross-site":
             if getattr(self.server, "dashboard", False) and steer_module():
                 return self.send_bytes(302, b"", "text/plain", {"Location": "/steer/"})
             url = steerwright_url(start=True)
             if url:
                 return self.send_bytes(302, b"", "text/plain", {"Location": url})
-        if (path == "/steer" or path.startswith("/steer/")) and not self.by and self.ctx is self.server \
+        if (path == "/steer" or path.startswith("/steer/")) and not self.limited and self.ctx is self.server \
                 and getattr(self.server, "dashboard", False):
             return self.steer(path)
         m = re.fullmatch(r"/grind/([a-z0-9-]+)/?", path)
-        if m and not self.by and self.ctx is self.server and self.headers.get("Sec-Fetch-Site") != "cross-site":
+        if m and not self.limited and self.ctx is self.server and self.headers.get("Sec-Fetch-Site") != "cross-site":
             try:
                 code, body, ctype = grind_page(m.group(1), "")
             except AskError as e:
                 return self.fail(404, str(e))
             return self.send_bytes(code, body.encode("utf-8"), ctype,
                                    {"Content-Security-Policy": STEER_CSP, "Referrer-Policy": "no-referrer"})
-        if self.by and not self.remote_allowed(path):
+        if self.limited and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
+                            or path == "/api/agent" and self.is_owner()):
             return self.fail(403, "not available remotely")
         if path in ("/", "/index.html", "/sessions") or re.fullmatch(r"/projects/[a-z0-9-]+", path):
             name = "dashboard.html" if path == "/sessions" or getattr(self.ctx, "dashboard", False) else "index.html"
             if path.startswith("/projects/"):
                 name = "project.html"
-            html = (PAGE / name).read_text(encoding="utf-8").replace("__ASK_TOKEN__", self.ctx.token).replace("<!--STEERWRIGHT-->", "" if self.by else steerwright_link(name))
+            html = (PAGE / name).read_text(encoding="utf-8").replace("__ASK_TOKEN__", self.ctx.token).replace("<!--STEERWRIGHT-->", steerwright_link(name))
             return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                    {"Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer"})
         if path in PAGE_FILES:
@@ -2783,24 +2733,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(403, "wrong origin")
             if path == "/api/sessions":
                 disk = disk_version()
-                out = dict(list_sessions(), server_version=VERSION, stale=disk if disk != VERSION else None)
-                if self.by:
-                    out.update(sessions=[remote_row(r) for r in out["sessions"]], remote=True, stale=None)
-                return self.send_json(200, out)
+                return self.send_json(200, dict(list_sessions(), server_version=VERSION,
+                                                stale=disk if disk != VERSION else None))
             if path == "/api/projects":
-                out = list_projects()
-                if self.by:
-                    out.update(projects=[remote_project(r) for r in out["projects"]], remote=True)
-                return self.send_json(200, out)
+                return self.send_json(200, list_projects())
             if path == "/api/project":
                 slug = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("slug", [""])[0]
                 try:
-                    out = project_page(slug)
+                    return self.send_json(200, project_page(slug))
                 except AskError as e:
                     return self.fail(404, str(e))
-                if self.by:
-                    out.update(project=remote_project(out["project"]), remote=True)
-                return self.send_json(200, out)
             if path == "/api/project-extras":
                 slug = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("slug", [""])[0]
                 try:
@@ -2814,19 +2756,18 @@ class Handler(BaseHTTPRequestHandler):
                 except AskError as e:
                     return self.fail(404, str(e))
             if path == "/api/set" and not getattr(self.ctx, "dashboard", False):
-                out = page_set(self.ctx, remote=bool(self.by))
-                if self.by:
+                out = page_set(self.ctx, remote=self.limited)
+                if self.limited:
                     out["owner"] = self.is_owner()  # the owner's own device may continue the agent
-                    out["hub"] = bool(getattr(self.server, "remote_hub", False))  # the owner's inbox is one tap away
                 return self.send_json(200, out)
             if path == "/api/agent" and not getattr(self.ctx, "dashboard", False):  # remote: the owner only
                 try:
                     st = agent_state(*load_set(self.ctx.set_dir))
-                    return self.send_json(200, remote_agent_state(st) if self.by else st)
+                    return self.send_json(200, remote_agent_state(st) if self.limited else st)
                 except AskError as e:
                     return self.fail(400, str(e))
-            if path == "/api/menu":  # remotely, no other tool: their pages are this computer's alone
-                return self.send_json(200, {"tools": []} if self.by else menu_tools(getattr(self.server, "dashboard", False)))
+            if path == "/api/menu":
+                return self.send_json(200, menu_tools(getattr(self.server, "dashboard", False)))
             if path == "/api/ping":
                 return self.send_json(200, {"ok": True, "pid": os.getpid(), "set_dir": str(self.ctx.set_dir), "version": VERSION,
                                             "dashboard": getattr(self.ctx, "dashboard", False)})
@@ -2912,10 +2853,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.route()
         if not path:
             return
-        if self.by:
+        if self.limited:
             self.close_connection = True  # a refused body stays unread, so the connection cannot be reused
-            if path not in (REMOTE_HUB_POST if self.on_hub_page() else REMOTE_POST) or (
-                    not self.on_hub_page() and getattr(self.server, "dashboard", False) and self.study_data()):
+            if path not in REMOTE_POST:
                 return self.fail(403, "not available remotely")
             if not self.rate_ok():
                 return self.fail(429, "too many requests; wait a minute")
@@ -2954,7 +2894,7 @@ class Handler(BaseHTTPRequestHandler):
                     result = update_session_state(payload)
                 return self.send_json(200, result)
             except AskError as e:
-                return self.fail_set(400, e)
+                return self.fail(400, str(e))
             except OSError as e:
                 return self.fail(500, f"cannot save session state: {e}")
         if path == "/api/dismiss":
@@ -2964,21 +2904,16 @@ class Handler(BaseHTTPRequestHandler):
                     rec = log_use(d, "dismissed", "inbox", payload.get("note") or "dismissed on the inbox")
                 return self.send_json(200, {"ok": True, **rec})
             except (AskError, ValueError) as e:
-                return self.fail_set(400, e)
+                return self.fail(400, str(e))
             except OSError as e:
                 return self.fail(500, f"cannot record the dismissal: {e}")
         if path == "/api/open":
             try:
-                if self.by:  # the remote hub: the set opens under /s/<key>/ here, nothing starts on the computer
-                    if is_study(load_set(registered_set(payload.get("id")))[1]):
-                        return self.fail(403, "study sets stay local")
-                    result = open_session(payload.get("id"), True)
-                    return self.send_json(200, {"ok": True, "url": result["url"]})
                 with self.ctx.lock:
                     result = open_session(payload.get("id"), getattr(self.server, "dashboard", False))
                 return self.send_json(200, result)
             except (AskError, OSError, subprocess.SubprocessError) as e:
-                return self.fail_set(400, e)
+                return self.fail(400, str(e))
         if path == "/api/open-ref":
             try:
                 d = self.ctx.set_dir
@@ -3028,7 +2963,7 @@ class Handler(BaseHTTPRequestHandler):
                     a = continue_agent(self.ctx.set_dir)
                 except AskError as e:
                     a = {"continued": False, "detail": str(e)}
-                if self.by:  # the other device learns whether it worked, not this computer's folders
+                if self.limited:  # the other device learns whether it worked, not this computer's folders
                     a = {"continued": a.get("continued"), "how": a.get("how"), "detail": (
                         "The agent is continuing on your computer." if a.get("continued")
                         else "The agent did not continue; continue it at the computer.")}
@@ -3050,7 +2985,7 @@ class Handler(BaseHTTPRequestHandler):
         q = self.question(payload.get("qid"))
         if not q:
             return self.fail(400, "unknown question")
-        if self.by and q.get("status", "open") != "open":
+        if self.limited and q.get("status", "open") != "open":
             return self.fail(409, "this question is no longer open")
         d = self.ctx.set_dir
         try:
@@ -3078,7 +3013,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.by:
                 a["answered_by"], a["source"] = self.by, "remote"
                 ev["by"] = self.by
-                if screen_answer(a):
+                if self.limited and screen_answer(a):  # the owner's own answers are not held
                     a["held"] = ev["held"] = screen_answer(a)
             a["state"] = answer_state(q, a)
             ans["answers"][q["id"]] = a
@@ -3136,7 +3071,7 @@ class Handler(BaseHTTPRequestHandler):
         att = self.ctx.set_dir / "attachments"
         with self.ctx.lock:
             att.mkdir(exist_ok=True)
-            if self.by and sum(1 for _ in att.iterdir()) >= REMOTE_ATTACHMENTS:
+            if self.limited and sum(1 for _ in att.iterdir()) >= REMOTE_ATTACHMENTS:
                 return self.fail(429, "this set has too many attachments")
             nums = [int(m.group(1)) for p in att.iterdir()
                     for m in [re.fullmatch(re.escape(qid) + r"-(\d+)\.\w+", p.name)] if m]

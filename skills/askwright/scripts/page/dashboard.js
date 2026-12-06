@@ -23,8 +23,6 @@ let refreshTask = null;
 let opening = false;
 let changing = false;
 let view = "inbox";
-// On the owner's other device (ask.py dashboard --remote) rows carry no folders, so nothing copies a prompt or a path.
-let remote = false;
 const expanded = new Set();
 // Column sort, newest first by default; remembered per browser when storage allows.
 const columns = [["title", "Title"], ["project", "Project"], ["updated", "Last updated"], ["action", "Action"]];
@@ -188,7 +186,7 @@ function render() {
 
 // A set is done when nothing needs attention and something was answered: its quick action copies the prompt.
 function isDone(row) {
-  return !remote && !row.error && row.pending === 0 && row.answered > 0;
+  return !row.error && row.pending === 0 && row.answered > 0;
 }
 
 function openButton(row, key) {
@@ -257,8 +255,7 @@ function detail(row) {
     out.push(preview);
   }
   const actions = node("div", "", "actions");
-  if (!row.error) actions.append(openButton(row, "detail"));
-  if (!row.error && !remote) actions.append(copyButton(row, "Copy continue prompt", "detail"));
+  if (!row.error) actions.append(openButton(row, "detail"), copyButton(row, "Copy continue prompt", "detail"));
   if (row.state === "snoozed") {
     out.push(node("p", `Snoozed until ${new Date(row.snoozed_until * 1000).toLocaleString()}`, "meta"));
   }
@@ -398,8 +395,7 @@ function renderUnconsumed() {
         document.querySelector("#action-status").textContent = `Could not dismiss: ${error.message}`;
       }
     });
-    if (!remote) buttons.append(copy);
-    buttons.append(dismiss);
+    buttons.append(copy, dismiss);
     action.append(buttons);
     tr.append(title, node("td", row.project ? row.project.name : "", ""), node("td", String(row.answered || 0), "num"),
       node("td", `${row.waiting_days} days`, "num"), read, action);
@@ -515,7 +511,6 @@ async function loadSessions() {
   sessions.setAttribute("aria-busy", "true");
   try {
     const data = await api("/api/sessions");
-    remote = !!data.remote;
     const next = JSON.stringify(data.sessions);
     if (snapshot !== next) {
       rows = data.sessions;

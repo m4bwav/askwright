@@ -1,23 +1,34 @@
-# Official releases. Push a tag `vX.Y.Z` (matching .claude-plugin/plugin.json) and this job runs the
-# structure checks and the ask.py tests, zips the skill folder and publishes them as a GitHub release.
+# Official releases. The version workflow calls this after it tags its version commit; pushing a tag `vX.Y.Z`
+# (matching .claude-plugin/plugin.json) by hand runs it too. It runs the structure checks and the ask.py tests,
+# zips the skill folder and publishes them as a GitHub release.
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: the tag to release, vX.Y.Z
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}  # a called run's github.ref_name is the caller's branch
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: version in plugin.json must match the tag
         run: |
           v=$(python -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "plugin.json says $v, tag is ${GITHUB_REF_NAME}"; exit 1; }
+          test "v$v" = "${TAG}" || { echo "plugin.json says $v, tag is ${TAG}"; exit 1; }
       - name: structure checks and size budget
         run: |
           python tests/check_skills.py
@@ -28,7 +39,7 @@ jobs:
           mkdir dist
           python - <<'EOF'
           import os, zipfile
-          v = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          v = os.environ["TAG"].lstrip("v")
           with zipfile.ZipFile(f"dist/askwright-{v}.zip", "w", zipfile.ZIP_DEFLATED) as z:
               for root, dirs, files in os.walk("skills"):
                   dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -42,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/* \
-            --title "askwright ${GITHUB_REF_NAME#v}" \
+          gh release create "${TAG}" dist/* \
+            --title "askwright ${TAG#v}" \
             --generate-notes \
             --notes "Install: add this repository as a Claude Code marketplace, or unzip and link skills/askwright into your agent skills folder (~/.claude/skills, ~/.agents/skills, ~/.copilot/skills or .cursor/skills). Reasoned changes: CHANGELOG.md."

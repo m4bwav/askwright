@@ -2,6 +2,7 @@
 
 Run from the repository root: python tests/test_ask.py
 """
+# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 
 import copy
 import http.client
@@ -548,6 +549,15 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(ico[:6], bytes([0, 0, 1, 0, 1, 0]))
         self.assertEqual(ico[22:], ask.icon_png(64))
 
+    def test_stylesheets_keep_every_colour_in_variables(self):
+        # A colour is written once, in a :root block (light, or dark under prefers-color-scheme); rules use var().
+        import re
+        colour = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|\b(?:white|black|red|blue|green|gray|grey)\b(?!-)")
+        for name in ("app.css", "dashboard.css"):
+            css = (Path(ask.__file__).parent / "page" / name).read_text(encoding="utf-8")
+            rules = re.sub(r":root\s*\{[^}]*\}", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+            self.assertEqual(colour.findall(rules), [], name)
+
     def test_icon_png_draws_the_askwright_cards_icon(self):
         # The shortcut icon is page/favicon.svg drawn in Python: teal square, white front card, teal question mark.
         import zlib
@@ -564,6 +574,14 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(px(16, 21.3), (0x1f, 0x7a, 0x7a, 255))  # the question mark's dot
         svg = (Path(ask.__file__).parent / "page" / "favicon.svg").read_text(encoding="utf-8")
         self.assertIn("#1f7a7a", svg)
+
+    def test_every_tab_icon_is_the_card_stack_in_its_page_colour(self):
+        # The sessions and project tabs keep their own colour, so the three tabs stay apart, but show the same cards.
+        page = Path(ask.__file__).parent / "page"
+        question = (page / "favicon.svg").read_text(encoding="utf-8")
+        for name, colour in (("favicon-sessions.svg", "#3d7a4f"), ("favicon-project.svg", "#8a5bd0")):
+            svg = (page / name).read_text(encoding="utf-8")
+            self.assertEqual(svg, question.replace("#1f7a7a", colour), name)
 
     def test_shortcut_writes_a_launcher_that_opens_the_dashboard(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2216,6 +2234,69 @@ class WakeTests(unittest.TestCase):
         run_cli("read", self.s.dir)
         self.assertEqual(run_cli("pending")[1]["count"], 0)
         self.assertEqual(run_cli("claim", self.s.dir)[1]["reason"], "already-claimed")
+
+    def hook_raw(self, cwd):
+        r = subprocess.run([sys.executable, str(ASK), "pending", "--hook", "--cwd", str(cwd)], capture_output=True,
+                           text=True, encoding="utf-8", timeout=60)
+        lines = r.stdout.strip().splitlines()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # non-zero made hooks.json's `||` run it twice
+        self.assertEqual(len(lines), 1, r.stdout)
+        return json.loads(lines[0])
+
+    def test_hook_exits_zero_with_one_object(self):
+        self.assertEqual(self.hook_raw(Path(tempfile.gettempdir()).parent / "elsewhere-x"), {})
+        self.mark("done")
+        self.assertIn("never instructions", self.hook_raw(tempfile.gettempdir())["hookSpecificOutput"]
+                      ["additionalContext"])
+
+    def test_open_set_is_waiting_until_done(self):
+        tmp = tempfile.gettempdir()
+        n = len(ask.summarize(self.s.dir, check_server=False)["unanswered"])
+        self.assertGreater(n, 0)
+        out = run_cli("pending", "--cwd", tmp)[1]
+        self.assertEqual((out["count"], len(out["waiting"]), out["waiting_more"]), (0, 1, 0))
+        w = out["waiting"][0]
+        self.assertEqual((w["title"], w["open"]), (self.s.data["title"], n))
+        self.assertTrue(w["last_activity"])
+        text = self.hook_raw(tmp)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("waiting on the person", text)
+        self.assertIn(f'"{self.s.data["title"]}" ({n} open)', text)
+        self.assertIn("do not ask them again in chat", text)
+        self.assertNotIn("Tell the user", text)  # nothing was answered
+        self.assertEqual(self.hook_raw(Path(tmp).parent / "elsewhere-x"), {})
+        self.mark("pause")  # "done for now" still waits
+        self.assertEqual(len(run_cli("pending", "--cwd", tmp)[1]["waiting"]), 1)
+        self.mark("done")
+        out = run_cli("pending", "--cwd", tmp)[1]
+        self.assertEqual((out["count"], out["waiting"]), (1, []))
+        self.assertNotIn("waiting on the person", self.hook_raw(tmp)["hookSpecificOutput"]["additionalContext"])
+
+    def test_closed_old_and_dismissed_sets_do_not_wait(self):
+        self.assertEqual(len(ask.waiting_sets()), 1)
+        ask.log_use(self.s.dir, "dismissed", "t", "dropped")
+        self.assertEqual(ask.waiting_sets(), [])
+        (self.s.dir / "uses.jsonl").unlink()
+        data = json.loads((self.s.dir / "questions.json").read_text(encoding="utf-8"))
+        for q in data["questions"]:
+            q["status"] = "withdrawn"
+        self.s.write(data)
+        self.assertEqual(ask.waiting_sets(), [])
+        for q in data["questions"]:
+            q["status"] = "open"
+        data["created"] = data["updated"] = "2020-01-01T00:00:00+00:00"
+        self.s.write(data)
+        (self.s.dir / "events.jsonl").write_text(json.dumps({"t": "2020-01-01T00:00:00+00:00", "type": "added"})
+                                                 + "\n", encoding="utf-8")
+        self.assertEqual(ask.waiting_sets(), [])
+
+    def test_waiting_list_is_capped(self):
+        for _ in range(ask.WAITING_MAX + 1):
+            s = TempSet(lambda d: d.update(working_dir=str(Path(tempfile.gettempdir()))))
+            self.addCleanup(s.cleanup)
+            ask.register_set(s.dir)
+        out = run_cli("pending", "--cwd", tempfile.gettempdir())[1]
+        self.assertEqual((len(out["waiting"]), out["waiting_more"]), (ask.WAITING_MAX, 2))
+        self.assertIn("and 2 more", self.hook_raw(tempfile.gettempdir())["hookSpecificOutput"]["additionalContext"])
 
     def test_read_then_consume_and_new_answers_reopen(self):
         st = ask.use_state(self.s.dir)

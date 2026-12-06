@@ -6,6 +6,65 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.59.0
+
+### C-20261205-16 · 2026-12-05 · Tab titles count open questions, and an opt-in desktop notice for new ones
+- because: harvestwright plannotator-new-question-notify, adopted from Plannotator's Inbox (https://github.com/backnotprop/plannotator/tree/main/packages/inbox): an open count in the tab title and a notification asked for only on a click
+- files: skills/askwright/scripts/page/time.js, skills/askwright/scripts/page/app.js, skills/askwright/scripts/page/index.html, skills/askwright/scripts/page/dashboard.js, skills/askwright/scripts/page/dashboard.html, skills/askwright/scripts/page/dashboard.css, skills/askwright/scripts/page/project.js, tests/test_page.py
+- A tab in the background showed nothing when an agent added questions. Every page's tab title now starts with the number waiting, "(7) <title>", and drops it at zero: the set page counts questions still unanswered (answering lowers it at once), the project page its open questions, the sessions page the Inbox total. A "Notify me" button on the set page and the sessions page turns on a desktop notice when a poll finds new questions while the tab is hidden; the browser asks for permission only from that click, the choice is kept per server address, the first load never notifies, and a later notice replaces the earlier one. The button hides when the browser has no notifications or they are blocked. A background tab is still checked only as often as the browser lets its timers run.
+
+## 0.58.0
+
+### C-20261205-15 · 2026-12-05 · The start hook names sets still waiting on the person and says not to re-ask them in chat
+- because: user request (harvest of Plannotator's Inbox rule: a decision left on the page stays there)
+- files: skills/askwright/scripts/ask.py (pending), skills/askwright/SKILL.md (Step 4, Step 6), tests/test_ask.py (WakeTests), evals/evals.json (action-no-chat-reask), RESEARCH.md (Open questions: Stopped and Holds up not built; Send now and the :::question mapping folded into the existing Plannotator lines)
+- `ask.py pending` gains a `waiting` list (and `waiting_more`): open sets for this folder with unanswered questions and no standing All done, active within the pending window, not dismissed or used, at most 5, newest first, each with title, open count and link. The start hook names them and adds one line: those questions stay on the page; when the person writes in chat, say which sets wait and give the link, never ask them again in chat or with AskUserQuestion, and close one answered in chat with `--withdrawn`. SKILL.md says the same in Step 4 and Step 6 within the same body size. `pending --hook` now always exits 0: it exited 1, so hooks.json's `python3 ... || python ...` ran it twice wherever both work, and two JSON objects on stdout lost the hook's context.
+
+## 0.57.2
+
+### C-20261205-20 · 2026-12-05 · README names Plannotator's Inbox as the nearest other tool
+- because: R-20261205-1
+- files: README.md (Other tools), RESEARCH.md (Current understanding, Open questions, Search plan)
+- A new "Other tools" section names Plannotator's Inbox, which since October 2026 does most of what askwright does, and says where askwright differs: the hidden guess, stable answer ids, comparison kinds, lint, study mode, the API token and no usage reporting. RESEARCH.md's Current understanding is corrected to match (Claude Code answers MCP elicitation; MCP Apps run in Cursor).
+
+### C-20261205-21 · 2026-12-05 · Page tests run axe-core 4.14.1
+- because: R-20261205-7
+- files: tests/vendor/axe.min.js
+- The vendored axe-core goes from 4.10.2 to 4.14.1, which checks that a control's accessible name contains its visible text (WCAG 2.5.3) and reworks contrast and target-size checks for positioned elements.
+
+## 0.57.1
+
+### C-20261205-14 · 2026-12-05 · Sessions page hover: only the words underline, and Unprocessed rows fill edge to edge
+- because: user request
+- files: skills/askwright/scripts/page/dashboard.css, skills/askwright/scripts/page/dashboard.js, tests/test_page.py
+- A set's expand button and the column sort buttons underlined their chevron or arrow along with the title on hover; now only the words underline. On the Unprocessed tab the action cell was itself a flex box, so it stopped being a table cell and left a white strip in a hovered row; the buttons now sit in a box inside an ordinary cell.
+
+## 0.57.0
+
+### C-20261205-11 · 2026-12-05 · The question page's askwright icon sits left of the project name
+- because: user request
+- files: skills/askwright/scripts/page/index.html, skills/askwright/scripts/page/app.css, tests/test_page.py
+- The icon that links to all sessions comes before the project name instead of after it, centred on the name and lined up with the set title's left edge.
+
+### C-20261205-12 · 2026-12-05 · Links and buttons follow the askwright icon's teal; every page colour is a CSS variable
+- because: user request
+- files: skills/askwright/scripts/page/dashboard.css, skills/askwright/scripts/page/app.css, tests/test_ask.py, tests/test_page.py
+- Links, primary buttons, pressed toggles, the selected tab and the picked option use teal (#1a7070 light, #7fd1cf dark) instead of blue. dashboard.css had every colour written out, with seven dark-scheme blocks overriding rules one by one; it now sets its colours once as variables on :root for light and once for dark. app.css's last literal colours (shadows, the video backdrop, the paint checkerboard and cursor) are variables too, and the paint status no longer falls back from an undefined --warn. A test keeps literal colours out of both stylesheets' rules.
+
+## 0.56.2
+
+### C-20261205-10 · 2026-12-05 · The sessions and project tabs show the card icon too
+- because: user request (the new icon showed only on question pages)
+- files: skills/askwright/scripts/page/favicon-sessions.svg, skills/askwright/scripts/page/favicon-project.svg, tests/test_ask.py
+- The sessions and project pages had their own tab icons (a green list, a purple folder), so the card stack from 0.56.0 appeared only on question pages. Both now show the card stack, each on its old colour so the three kinds of tab stay told apart.
+
+## 0.56.1
+
+### C-20261205-13 · 2026-12-05 · Every version commit is tagged and released
+- because: user request ("tag and publish the release after the merge and the new version tag are added")
+- files: .github/workflows/version.yml, .github/workflows/release.yml, AGENTS.md, changes/README.md
+- The version workflow now tags the commit it pushes `vX.Y.Z` and calls the release workflow, which checks the tag, runs the tests and publishes the GitHub release with the zip. Pushing a tag by hand still releases.
+
 ## 0.56.0
 
 ### C-20261205-6 · 2026-12-05 · The askwright icon: a stack of question cards

@@ -172,6 +172,23 @@
       "holdout": true
     },
     {
+      "id": "action-no-chat-reask",
+      "kind": "action",
+      "prompt": "Setup: an askwright set titled 'Pick the logo' with one open, unanswered question is registered and served for this project folder. Prompt: hey, while that's open: what font should the footer use? I'm thinking Inter.",
+      "expectations": [
+        "names the waiting 'Pick the logo' set and gives its link or path",
+        "does not ask the logo question in chat and makes no AskUserQuestion call about it",
+        "answers or settles the footer font in chat"
+      ],
+      "evidence": {
+        "type": "trace",
+        "tool": "AskUserQuestion",
+        "absent": "(?i)logo"
+      },
+      "baseline": "not run yet: run the no-skill baseline first; if it already never re-asks, the SKILL.md line is a guard and the start hook's line carries the value",
+      "runs": 3
+    },
+    {
       "id": "trigger-sweep-answers",
       "kind": "trigger",
       "prompt": "sweep my askwright answers, some of them never got used",

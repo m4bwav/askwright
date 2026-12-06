@@ -1,5 +1,6 @@
 // askwright page: one question per screen. Fixed code; the agent only writes questions.json.
 // Answers live only in the set folder (answers.json): every change is posted at once and nothing is kept in the browser.
+// harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05
 "use strict";
 (() => {
   const TOKEN = document.querySelector('meta[name="ask-token"]').content;
@@ -169,7 +170,7 @@
     if (d.note) showBanner(d.note);
     $("#set-title").textContent = d.set.title || "Questions for you";
     $("#set-title").title = d.set.title || "";
-    document.title = (d.set.title || "Questions") + " · askwright";
+    tabTitle();
     S.project = d.project || null;
     S.continuePrompt = d.continue_prompt || "";
     S.github = d.github || null;
@@ -218,6 +219,9 @@
       if (added) parts.push(added + (added === 1 ? " question was" : " questions were") + " added");
       if (closed) parts.push(closed + (closed === 1 ? " question was" : " questions were") + " closed");
       showNotice((parts.join(" and ") || "The questions were updated") + " while you were here.");
+      // A background tab also gets a desktop notice, if the person turned them on.
+      if (added) askNotify.send(added + (added === 1 ? " new question" : " new questions") + " in " + (S.set.title || "your questions"),
+        "askwright-" + (S.set.id || location.pathname));
       const cur = S.current && byId(S.current);
       if (S.view === "question" && (!cur || !isOpen(cur))) { S.current = null; goNext(); return; }
       if (!typing()) render(false);
@@ -490,7 +494,13 @@
   }
 
   // ------------------------------------------------------------ render
+  // "(3) Title · askwright": the questions still waiting for an answer, so a background tab shows them.
+  function tabTitle() {
+    const left = S.set && !submitted() ? shown().filter((q) => !done(q)).length : 0;
+    askNotify.count(((S.set && S.set.title) || "Questions") + " · askwright", left);
+  }
   function topbar() {
+    tabTitle();
     document.body.classList.toggle("no-bottom", S.view === "review");  // Back and Next mean nothing on the score
     if (S.view === "review") {
       $("#progress").textContent = "Attempt " + S.studyInfo.attempt + " · submitted";
@@ -1950,6 +1960,7 @@
   $("#btn-answered").addEventListener("click", () => { S.showAnswered = !S.showAnswered; topbar(); if (S.view === "overview") render(false); });
   $("#btn-keys").addEventListener("click", () => $("#keys").showModal());
   $("#btn-copy").addEventListener("click", () => { $("#more").open = false; copyPrompt(); });
+  askNotify.control($("#btn-notify"), (text) => toast(text, true));
   // Narrow screens: the secondary links move into the More menu (same elements, so ids and handlers stay).
   // On a phone the Show answered toggle goes into the menu as well.
   const narrow = window.matchMedia("(max-width: 70rem)");

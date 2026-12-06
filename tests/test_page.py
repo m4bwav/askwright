@@ -5,6 +5,7 @@ Point the generic tests at a real set (they run on a temp copy, so its answers a
     ASKW_SET=<set dir> python tests/test_page.py GenericPageTests
 Skips with a message when Playwright or a branded browser is missing.
 """
+# harvestwright: plannotator-new-question-notify https://github.com/backnotprop/plannotator/tree/main/packages/inbox tier - 2026-12-05
 
 import base64
 import json
@@ -78,6 +79,41 @@ def more_menu(p):
     """Under 70rem the secondary top-bar links sit in the More menu: open it when it is shown."""
     if p.locator("#more").is_visible():
         p.click("#more > summary")
+
+
+# A stand-in for the browser's Notification API: counts permission requests and notices, and can fake a hidden tab.
+NOTIFY_STUB = """(() => {
+  const start = %s;
+  window.__asks = 0; window.__notes = []; window.__hidden = start.hidden;
+  let perm = start.perm;
+  class Stub {
+    constructor(title, opts) { window.__notes.push({title, body: opts.body, tag: opts.tag}); }
+    close() {}
+    static get permission() { return perm; }
+    static requestPermission() { window.__asks++; perm = start.answer; return Promise.resolve(perm); }
+  }
+  window.Notification = Stub;
+  Object.defineProperty(document, "hidden", {configurable: true, get: () => window.__hidden});
+  Object.defineProperty(document, "visibilityState", {configurable: true, get: () => window.__hidden ? "hidden" : "visible"});
+  if (start.optedIn) { try { localStorage.setItem("askwright-notify", "1"); } catch (e) {} }
+})();"""
+
+
+def stub_notifications(ctx, perm="default", answer="granted", hidden=False, opted_in=False):
+    ctx.add_init_script(NOTIFY_STUB % json.dumps({"perm": perm, "answer": answer, "hidden": hidden, "optedIn": opted_in}))
+
+
+def add_late_question(folder, qid="late"):
+    """Add a copy of title-card under a new id with the real CLI, as an agent would to a served set."""
+    _, data = ask.load_set(folder)
+    q = json.loads(json.dumps(next(x for x in data["questions"] if x["id"] == "title-card")))
+    q.update(id=qid, title="A late question (%s)" % qid, question="Is there a late question (%s)?" % qid)
+    f = Path(tempfile.mkdtemp(prefix="askw-add-")) / "late.json"
+    f.write_text(json.dumps(q), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(ask.__file__), "add", str(folder), str(f), "--no-probe"],
+                       capture_output=True, text=True, timeout=60)
+    shutil.rmtree(f.parent, ignore_errors=True)
+    assert json.loads(r.stdout)["ok"], r.stdout + r.stderr
 
 
 class PageCase(unittest.TestCase):
@@ -181,6 +217,16 @@ class DashboardPageTests(PageCase):
         p.click("#tab-projects")
         p.wait_for_selector("#projects .status:has-text('Needs direction')")
 
+    def test_hover_underlines_only_the_words(self):
+        p = self.page
+        p.goto(self.url + "sessions")
+        p.wait_for_selector("#sessions .toggle")
+        line = "s => getComputedStyle(document.querySelector(s)).textDecorationLine"
+        for button, words in (("#sessions .toggle", "#sessions .toggle .name"), ("#sessions .sort", "#sessions .sort .label")):
+            p.locator(button).first.hover()
+            self.assertEqual(p.evaluate(line, button), "none", button)  # the arrow or chevron gets no underline
+            self.assertEqual(p.evaluate(line, words), "underline", words)
+
     def test_unconsumed_tab_lists_read_unused_sets(self):
         ask.append_event(self.other, {"type": "answer"})
         ask.log_use(self.other, "read", "s1")
@@ -190,6 +236,12 @@ class DashboardPageTests(PageCase):
         self.assertEqual(p.locator("#tab-unconsumed").inner_text(), "Unprocessed (1)")
         self.assertEqual(p.locator("#unconsumed tbody strong").all_inner_texts(), ["Site review"])
         self.assertTrue(p.locator("#stale-warning").is_hidden())  # answered just now: no week warning
+        # The action cell stays a table cell, so a hovered row is one colour from edge to edge.
+        p.locator("#unconsumed tbody tr.row").hover()
+        cells = p.evaluate("""() => [...document.querySelectorAll('#unconsumed tbody tr.row td')]
+            .map(td => [getComputedStyle(td).display, getComputedStyle(td).backgroundColor])""")
+        self.assertEqual({d for d, _ in cells}, {"table-cell"})
+        self.assertEqual(len({bg for _, bg in cells}), 1)
         ask.log_use(self.other, "consumed", "s1", "used")
         p.reload()
         p.wait_for_selector("#unconsumed .empty")
@@ -231,6 +283,18 @@ class DashboardPageTests(PageCase):
         p.set_viewport_size({"width": 390, "height": 844})
         self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
         self.assertEqual(self.errors, [])
+
+    def test_links_and_buttons_follow_the_teal_icon(self):
+        # Links, the Open questions button and the pressed view take the icon's teal, from CSS variables, in both schemes.
+        for scheme, accent in (("light", "rgb(26, 112, 112)"), ("dark", "rgb(127, 209, 207)")):
+            self.page.emulate_media(color_scheme=scheme)
+            p = self.open()
+            p.wait_for_selector("#views button[aria-pressed=true]:not([disabled])")
+            got = p.evaluate("""() => {
+              const a = document.createElement("a"); a.href = "#"; a.textContent = "x"; document.querySelector("main").append(a);
+              const bg = s => getComputedStyle(document.querySelector(s)).backgroundColor;
+              return [getComputedStyle(a).color, bg("button.open"), bg("#views button[aria-pressed=true]")]; }""")
+            self.assertEqual(got, [accent] * 3, scheme)
 
     def test_columns_sort_newest_first_by_default(self):
         for folder, when in ((self.dir, "2026-01-01T00:00:00Z"), (self.other, "2026-06-01T00:00:00Z")):
@@ -459,6 +523,44 @@ class DashboardPageTests(PageCase):
         p.wait_for_selector("#stale:visible")
         self.assertIn("ask.py dashboard", p.locator("#stale").inner_text())
 
+    def test_title_sums_inbox_pending_and_notifies_once(self):
+        # Seven open questions in each fixture copy; the tab shows the Inbox total and rises after ask.py add.
+        stub_notifications(self.ctx, perm="granted", hidden=True, opted_in=True)
+        p = self.page
+        p.goto(self.url + "sessions")
+        p.wait_for_function("document.title === '(14) askwright | All sessions'")
+        self.assertTrue(p.locator("#notify").is_visible())
+        self.assertEqual(p.locator("#notify").inner_text(), "Notifications on")
+        self.axe("dashboard with the notify button")
+        self.assertEqual(p.evaluate("window.__notes.length"), 0)  # never on the first load
+        add_late_question(self.dir)
+        p.wait_for_function("document.title === '(15) askwright | All sessions'", timeout=15000)
+        notes = p.evaluate("window.__notes")
+        self.assertEqual(len(notes), 1, notes)
+        self.assertEqual(notes[0]["body"], "1 new question in Film review")
+        self.assertEqual(notes[0]["tag"], "askwright-sessions")
+        p.wait_for_timeout(6000)  # the next 5 s poll finds nothing new
+        self.assertEqual(p.evaluate("window.__notes.length"), 1)
+        self.assertEqual(self.errors, [])
+
+    def test_notify_button_hidden_when_blocked(self):
+        stub_notifications(self.ctx, perm="denied")
+        p = self.page
+        p.goto(self.url + "sessions")
+        p.wait_for_function("document.title.startsWith('(14) ')")
+        self.assertTrue(p.locator("#notify").is_hidden())
+        self.assertIn("blocked", p.locator("#notify").get_attribute("title"))
+
+    def test_project_title_counts_open_questions(self):
+        self.serve(sets=3, answered=2)
+        p = self.page
+        p.wait_for_selector("#sets .set-card")
+        self.assertEqual(p.title(), "(3) askwright | Reel")
+        p.goto("about:blank")
+        self.serve(answered=2)
+        p.wait_for_selector("#sets:has-text('No open questions')")
+        self.assertEqual(p.title(), "askwright | Reel")
+
     def project(self, sets, answered=0, links=None):
         # `sets` sets with an open question, then `answered` sets with none.
         now = "2026-11-23T10:00:00Z"
@@ -644,6 +746,12 @@ class GenericPageTests(PageCase):
         t0 = v.evaluate("v => v.currentTime")
         v.evaluate("v => { v.muted = true; return v.play(); }")
         p.wait_for_function("t => document.querySelector('.media video').currentTime > t + 0.2", arg=t0)
+
+    def test_primary_button_follows_the_teal_icon(self):
+        for scheme, accent in (("light", "rgb(26, 112, 112)"), ("dark", "rgb(127, 209, 207)")):
+            self.page.emulate_media(color_scheme=scheme)
+            p = self.open()
+            self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#btn-next')).backgroundColor"), accent, scheme)
 
     def test_axe_each_screen_both_themes(self):
         for scheme in ("light", "dark"):
@@ -1378,15 +1486,16 @@ class ListenPageTests(PageCase):
         self.wait_saved()
         self.assertEqual(p.locator(".bench-label").all_inner_texts(), ["Left (Take 2)", "Right (Take 5)"])
 
-    def test_askwright_icon_right_of_the_project_name_replaces_all_sessions(self):
+    def test_askwright_icon_left_of_the_project_name_replaces_all_sessions(self):
         p = self.open()
         home = p.locator("#home-link")
         self.assertEqual(home.get_attribute("href"), "/sessions")
         self.assertEqual(home.get_attribute("aria-label"), "All sessions")
         self.assertTrue(home.is_visible())
-        line, icon = p.locator("#project-line").bounding_box(), home.bounding_box()
-        self.assertGreaterEqual(icon["x"], line["x"] + line["width"])
-        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 4)
+        line, icon = p.locator("#project-line").bounding_box(), home.locator("img").bounding_box()
+        self.assertLessEqual(icon["x"] + icon["width"], line["x"])
+        self.assertLess(abs((icon["y"] + icon["height"] / 2) - (line["y"] + line["height"] / 2)), 1)
+        self.assertLess(abs(icon["x"] - p.locator("#set-title").bounding_box()["x"]), 1)
         self.assertEqual(p.locator("#top-links a[href='/sessions'], #more-menu a[href='/sessions']").count(), 0)
         self.assertEqual(p.get_by_text("All sessions", exact=True).count(), 0)
 
@@ -1744,6 +1853,98 @@ class PaintPageTests(PageCase):
         self.assertEqual(self.rgba(20, 20), before)  # the first finger's dab was taken back
         self.assertEqual(p.evaluate("document.querySelector('.paint-status').textContent"), "No saved edit yet")
         self.assertEqual(self.errors, [])
+
+
+class NotifyTests(PageCase):
+    """The open count in the tab title and the opt-in desktop notice on the set page."""
+    TITLE = "Pick the takes for the test reel · askwright"
+
+    def wait_title(self, n, timeout=10000):
+        want = ("(%d) " % n if n else "") + self.TITLE
+        self.page.wait_for_function("t => document.title === t", arg=want, timeout=timeout)
+
+    def poll(self):
+        self.page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+
+    def test_title_counts_waiting_questions(self):
+        p = self.open()
+        self.wait_title(7)  # eight open, one hidden behind show_if
+        add_late_question(self.dir)
+        self.poll()
+        self.wait_title(8)
+        self.poll()
+        p.wait_for_timeout(500)
+        self.wait_title(8)  # a second poll does not double the prefix
+        p.keyboard.press("1")  # answering lowers it at once
+        self.wait_saved()
+        self.wait_title(7)
+        _, data = ask.load_set(self.dir)
+        for q in data["questions"]:
+            q["status"] = "closed"
+        ask.write_json_atomic(self.dir / "questions.json", data)
+        self.poll()
+        self.wait_title(0)
+        self.assertEqual(self.errors, [])
+
+    def test_permission_only_on_click(self):
+        stub_notifications(self.ctx, perm="default", hidden=True)
+        p = self.open()
+        self.wait_title(7)
+        self.assertEqual(p.evaluate("[window.__asks, window.__notes.length]"), [0, 0])
+        more_menu(p)
+        btn = p.locator("#btn-notify")
+        self.assertEqual(btn.inner_text(), "Notify me")
+        btn.click()
+        p.wait_for_function("document.querySelector('#btn-notify').textContent === 'Notifications on'")
+        self.assertEqual(p.evaluate("window.__asks"), 1)
+        self.assertEqual(p.evaluate("localStorage.getItem('askwright-notify')"), "1")
+        for scheme in ("light", "dark"):
+            p.emulate_media(color_scheme=scheme)
+            self.axe(scheme + " question with the notify button")
+        if not p.evaluate("document.querySelector('#more').open"):
+            more_menu(p)
+        btn.click()  # a second press turns it off without asking again
+        p.wait_for_function("document.querySelector('#btn-notify').textContent === 'Notify me'")
+        self.assertEqual(p.evaluate("[window.__asks, localStorage.getItem('askwright-notify')]"), [1, None])
+
+    def test_refused_permission_hides_the_button(self):
+        stub_notifications(self.ctx, perm="default", answer="denied")
+        p = self.open()
+        more_menu(p)
+        p.click("#btn-notify")
+        p.wait_for_selector("#toast:has-text('blocked for this address')")
+        self.assertTrue(p.locator("#btn-notify").is_hidden())
+        self.assertIsNone(p.evaluate("localStorage.getItem('askwright-notify')"))
+
+    def test_one_notice_when_hidden_and_a_question_is_added(self):
+        stub_notifications(self.ctx, perm="granted", hidden=True, opted_in=True)
+        p = self.open()
+        self.wait_title(7)
+        self.assertEqual(p.evaluate("window.__notes.length"), 0)  # never on the first load
+        add_late_question(self.dir)
+        self.poll()
+        self.wait_title(8)
+        notes = p.evaluate("window.__notes")
+        self.assertEqual(len(notes), 1, notes)
+        self.assertEqual(notes[0]["title"], "askwright")
+        self.assertEqual(notes[0]["body"], "1 new question in Pick the takes for the test reel")
+        self.assertEqual(notes[0]["tag"], "askwright-fixture-good")
+        self.poll()
+        p.wait_for_timeout(500)
+        self.assertEqual(p.evaluate("window.__notes.length"), 1)  # nothing new, nothing more
+
+    def test_no_notice_without_opt_in_or_when_visible(self):
+        for hidden, opted_in in ((True, False), (False, True)):
+            ctx = _browser.new_context(bypass_csp=True, viewport={"width": 1100, "height": 900})
+            stub_notifications(ctx, perm="granted", hidden=hidden, opted_in=opted_in)
+            p = ctx.new_page()
+            p.goto(self.url)
+            p.wait_for_selector("[data-q]")
+            add_late_question(self.dir, "late-%s" % hidden)
+            p.evaluate("() => window.dispatchEvent(new Event('focus'))")
+            p.wait_for_selector("#notice:has-text('1 question was added')")
+            self.assertEqual(p.evaluate("window.__notes.length"), 0, "hidden=%s opted_in=%s" % (hidden, opted_in))
+            ctx.close()
 
 
 if __name__ == "__main__":

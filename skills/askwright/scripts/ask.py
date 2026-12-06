@@ -69,7 +69,8 @@ PAGE_FILES.update({"/dashboard.js": ("dashboard.js", "text/javascript; charset=u
                    "/time.js": ("time.js", "text/javascript; charset=utf-8"),
                    "/pager.js": ("pager.js", "text/javascript; charset=utf-8"),
                    "/menu.js": ("menu.js", "text/javascript; charset=utf-8"),
-                   "/menu.css": ("menu.css", "text/css; charset=utf-8")})
+                   "/menu.css": ("menu.css", "text/css; charset=utf-8"),
+                   "/settings.js": ("settings.js", "text/javascript; charset=utf-8")})
 PAGE_FILES.update({f"/{n}": (n, "image/svg+xml") for n in ("favicon.svg", "favicon-sessions.svg", "favicon-project.svg")})
 MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"))
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
@@ -2056,7 +2057,7 @@ def menu_tools(hub):
                 tools.append({"name": "repo traffic", "url": "/steer/traffic", "note": "stars and downloads"})
         except Exception:
             pass
-    return {"tools": tools}
+    return {"tools": tools, "settings": "/settings" if hub else ""}
 
 
 def chain_runs(rec, limit=12):
@@ -2289,18 +2290,67 @@ def remote_people(cfg, extra):
     return sorted({cfg["owner"].casefold()} | {p.casefold() for p in extra or []})
 
 
+def enable_remote(host=None, owner=None):
+    """The opt-in record on: this computer's Tailscale name and the owner's login, found when not given."""
+    if not host or not owner:
+        found_host, found_owner = tailscale_identity()
+        host, owner = host or found_host, owner or found_owner
+    cfg = load_remote() or {}
+    write_json_atomic(state_dir() / "remote.json",
+                      {"enabled": True, "host": host, "owner": owner, "people": cfg.get("people") or []})
+
+
+def disable_remote():
+    write_json_atomic(state_dir() / "remote.json", dict(load_remote() or {}, enabled=False))
+
+
+def remote_record():
+    """remote.json as written, on or off: the Settings page shows the recorded names while it is off."""
+    try:
+        cfg = json.loads((state_dir() / "remote.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def remote_status(srv):
+    cfg, rec, port = load_remote(), remote_record(), srv.server_address[1]
+    on = bool(cfg and getattr(srv, "remote_hub", False))
+    return {"ok": True, "enabled": bool(cfg), "on": on, "host": rec.get("host"), "owner": rec.get("owner"),
+            "people": rec.get("people") or [], "remote_url": f"https://{cfg['host']}:{port}/" if on else None}
+
+
+def switch_hub_remote(srv, on):
+    """The Settings page's Remote access switch: `ask.py remote --enable` or `--disable`, plus the shared server's
+    own Tailscale Serve entry and its record in server.json."""
+    port = srv.server_address[1]
+    if on:
+        rec = remote_record()
+        enable_remote(rec.get("host"), rec.get("owner"))
+        tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+    else:
+        disable_remote()
+        try:
+            tailscale("serve", f"--https={port}", "off")
+        except (AskError, OSError, subprocess.SubprocessError):
+            pass  # a stale entry reaches nothing: the gate refuses every proxied request once the record is off
+    srv.remote_hub = on
+    info = server_info(srv.set_dir, check=False)
+    if info and info.get("pid") == os.getpid():
+        info = {k: v for k, v in info.items() if k not in ("remote_url", "remote_people")}
+        st = remote_status(srv)
+        if st["on"]:
+            info.update(remote_url=st["remote_url"], remote_people=[st["owner"].casefold()])
+        write_json_atomic(srv.set_dir / "server.json", info)
+    return remote_status(srv)
+
+
 def cmd_remote(a):
     f = state_dir() / "remote.json"
     if a.disable:
-        cfg = load_remote() or {}
-        write_json_atomic(f, dict(cfg, enabled=False))
+        disable_remote()
     elif a.enable:
-        host, owner = a.host, a.owner
-        if not host or not owner:
-            found_host, found_owner = tailscale_identity()
-            host, owner = host or found_host, owner or found_owner
-        cfg = load_remote() or {}
-        write_json_atomic(f, {"enabled": True, "host": host, "owner": owner, "people": cfg.get("people") or []})
+        enable_remote(a.host, a.owner)
     elif a.add_person or a.remove_person:
         cfg = load_remote()
         if not cfg:
@@ -2712,6 +2762,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.limited and not (path in REMOTE_GET or path in PAGE_FILES or path.startswith("/m/")
                             or path == "/api/agent" and self.is_owner()):
             return self.fail(403, "not available remotely")
+        hub_page = getattr(self.server, "dashboard", False) and self.ctx is self.server
+        if path == "/settings" and hub_page:
+            html = (PAGE / "settings.html").read_text(encoding="utf-8").replace("__ASK_TOKEN__", self.ctx.token)
+            return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
+                                   {"Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer"})
         if path in ("/", "/index.html", "/sessions") or re.fullmatch(r"/projects/[a-z0-9-]+", path):
             name = "dashboard.html" if path == "/sessions" or getattr(self.ctx, "dashboard", False) else "index.html"
             if path.startswith("/projects/"):
@@ -2766,6 +2821,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, remote_agent_state(st) if self.limited else st)
                 except AskError as e:
                     return self.fail(400, str(e))
+            if path == "/api/remote" and hub_page:
+                return self.send_json(200, dict(remote_status(self.server), here=bool(self.by)))
             if path == "/api/menu":
                 return self.send_json(200, menu_tools(getattr(self.server, "dashboard", False)))
             if path == "/api/ping":
@@ -2859,7 +2916,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(403, "not available remotely")
             if not self.rate_ok():
                 return self.fail(429, "too many requests; wait a minute")
-        allowed = ("/api/open", "/api/session-state", "/api/dismiss") if getattr(self.ctx, "dashboard", False) else (
+        allowed = ("/api/open", "/api/session-state", "/api/dismiss", "/api/remote") if getattr(self.ctx, "dashboard", False) else (
             "/api/open", "/api/session-state", "/api/dismiss", "/api/answer", "/api/event", "/api/attachment",
             "/api/submit", "/api/retake", "/api/open-ref", "/api/gh-reply", "/api/agent/vscode", "/api/agent/desktop",
             "/api/agent/terminal")
@@ -2888,6 +2945,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("expected an object")
         except ValueError as e:
             return self.fail(400, f"bad JSON: {e}")
+        if path == "/api/remote":
+            if not isinstance(payload.get("enabled"), bool):
+                return self.fail(400, "enabled must be true or false")
+            try:
+                with self.ctx.lock:
+                    return self.send_json(200, switch_hub_remote(self.server, payload["enabled"]))
+            except (AskError, OSError, subprocess.SubprocessError, ValueError) as e:
+                return self.fail(400, str(e))
         if path == "/api/session-state":
             try:
                 with self.ctx.lock:

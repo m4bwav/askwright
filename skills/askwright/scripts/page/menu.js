@@ -30,7 +30,7 @@
   document.body.append(shade, drawer);
   btn.setAttribute("aria-controls", "side-menu");
   btn.setAttribute("aria-expanded", "false");
-  let tools = null, projects = null, lastFocus = null, isOpen = false, hideTimer = 0;
+  let tools = null, projects = null, settings = "", lastFocus = null, isOpen = false, hideTimer = 0;
   const SLIDE_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 130;
 
   // One line per item: the label, and an optional short muted tag on the right (a count or a time).
@@ -74,7 +74,8 @@
     parts.push(head);
     if (!remote()) {
       parts.push(section("Go to", [link("All sessions", "/sessions", "", here === "/sessions" || here === "/sessions#sessions"),
-        link("Unprocessed answers", "/sessions#unconsumed", "", here === "/sessions#unconsumed")]));
+        link("Unprocessed answers", "/sessions#unconsumed", "", here === "/sessions#unconsumed"),
+        ...(settings ? [link("Settings", settings, "", here === settings)] : [])]));
     }
     if (document.querySelector("#btn-overview")) {
       parts.push(section("This set", [action("All questions", () => document.querySelector("#btn-overview").click()),
@@ -106,6 +107,7 @@
     const get = async (url) => { const r = await fetch(url, {headers: {"X-Ask-Token": token}}); return r.ok ? r.json() : {}; };
     const [t, p] = await Promise.all([get("/api/menu").catch(() => ({})), get("/api/projects").catch(() => ({}))]);
     tools = t.tools || [];
+    settings = t.settings || "";  // the shared server's Settings page (Remote access), absent on a set's own server
     projects = (p.projects || []).filter((x) => x && x.slug).map((x) => ({name: x.name || x.slug, href: "/projects/" + encodeURIComponent(x.slug),
       pending: +x.pending || 0, when: x.last_worked || x.updated || ""}));
     if (isOpen) build();

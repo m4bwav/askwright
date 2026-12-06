@@ -840,6 +840,41 @@ class FixturePageTests(PageCase):
         self.assertGreaterEqual(m[0], left - 1)
         self.assertLessEqual(m[1], right + 1)
 
+    def walk_to_finish(self, skip_first=False):
+        # Answers each question in turn (leaving the first blank if asked) and returns the order they were seen.
+        p, seen, first = self.page, [], self.qid()
+        for _ in range(40):
+            if p.locator("[data-q]").count() == 0:
+                break
+            if not (skip_first and self.qid() == first):
+                p.keyboard.press("u" if self.kind() in ("rank", "text") else "1")
+            if self.qid() not in seen:
+                seen.append(self.qid())
+            p.locator("h1").focus()
+            p.keyboard.press("n")
+            p.wait_for_timeout(150)
+        self.assertEqual(p.locator("h1").inner_text(), "Check your answers")
+        return seen
+
+    def test_back_from_finish_retraces_the_order_seen(self):
+        p = self.open()
+        p.locator("h1").focus()
+        seen = self.walk_to_finish()
+        for want in reversed(seen[-3:]):
+            p.click("#btn-back")
+            self.assertEqual(self.qid(), want)
+        self.assertEqual(self.errors, [])
+
+    def test_back_from_finish_goes_to_a_missed_question_first(self):
+        p = self.open()
+        p.locator("h1").focus()
+        seen = self.walk_to_finish(skip_first=True)
+        p.click("#btn-back")
+        self.assertEqual(self.qid(), seen[0])  # the blank one, though others were seen after it
+        p.click("#btn-back")
+        self.assertEqual(self.qid(), seen[-1])
+        self.assertEqual(self.errors, [])
+
     def test_compare_sides_revealed_after_pick(self):
         p = self.open()
         self.assertEqual(self.qid(), "arrow")

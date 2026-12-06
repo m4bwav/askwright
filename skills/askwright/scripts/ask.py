@@ -40,7 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-VERSION = "0.62.0"
+VERSION = "0.62.2"
 DEFAULT_PORT = 47631  # the shared server's port; ASKWRIGHT_PORT moves it (0 picks a free one)
 PAGE = Path(__file__).resolve().parent / "page"
 BUNDLE = re.compile(r"^(those|these|both|all of)\b|\bplus\b", re.I)
@@ -71,7 +71,7 @@ PAGE_FILES.update({"/dashboard.js": ("dashboard.js", "text/javascript; charset=u
                    "/menu.js": ("menu.js", "text/javascript; charset=utf-8"),
                    "/menu.css": ("menu.css", "text/css; charset=utf-8"),
                    "/settings.js": ("settings.js", "text/javascript; charset=utf-8")})
-PAGE_FILES.update({f"/{n}": (n, "image/svg+xml") for n in ("favicon.svg", "favicon-sessions.svg", "favicon-project.svg")})
+PAGE_FILES["/favicon.svg"] = ("favicon.svg", "image/svg+xml")
 MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"))
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

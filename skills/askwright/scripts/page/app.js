@@ -495,7 +495,7 @@
     btn.disabled = false;
   }
 
-  // Open in terminal: the server starts `claude --resume <id>` in a new terminal window with the prompt as its first
+  // Open in Claude CLI: the server starts `claude --resume <id>` in a new terminal window with the prompt as its first
   // message. The session then runs, so the box is unticked: All done would only find it busy. Where no terminal can
   // be started, the toast gives the command, and the prompt is on the clipboard to paste.
   async function openInTerminal(e, agent) {
@@ -508,7 +508,7 @@
       if (r.opened) {
         agent.box.checked = false;
         agent.box.disabled = true;
-        toast("Opening the session in a terminal window, with the prompt as its first message.");
+        toast("Opening the session in Claude Code's CLI in a new terminal window, with the prompt as its first message.");
       } else if (r.command) {
         toast("No terminal window could be started here. Run " + r.command + " in a terminal"
           + (copied ? " and paste the prompt from your clipboard." : "."), true);
@@ -1793,13 +1793,13 @@
       onclick: openInVSCode });
     const desktop = h("button", { type: "button", class: "btn", id: "open-desktop", hidden: true, text: "Open in Claude Desktop",
       onclick: openInDesktop });
-    const terminal = h("button", { type: "button", class: "btn", id: "open-terminal", hidden: true, text: "Open in terminal",
+    const terminal = h("button", { type: "button", class: "btn", id: "open-terminal", hidden: true, text: "Open in Claude CLI",
       onclick: (e) => openInTerminal(e, agent) });
     const agent = agentChoice((st) => { vscode.hidden = !st.vscode; desktop.hidden = !st.desktop; terminal.hidden = !st.terminal; });
     let yourself = "";
     const finish = (type) => async (e) => {
       const app = !vscode.hidden ? "Open in VS Code" : !desktop.hidden ? "Open in Claude Desktop"
-        : !terminal.hidden ? "Open in terminal" : "";
+        : !terminal.hidden ? "Open in Claude CLI" : "";
       yourself = S.remote ? "Continue the agent at the computer" : app ? "Press " + app + " below, or copy the prompt, to continue the agent yourself"
         : "Copy the prompt below to continue the agent yourself";
       await flush();

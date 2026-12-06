@@ -1366,13 +1366,13 @@ class ContinueAgentPageTests(PageCase):
         p = self.finish({"ok": True, "available": True, "how": "resume", "terminal": "c16ce6d2-66d4-4d06-8503-eb755ba28fed",
                          "detail": "All done resumes it."})
         self.assertTrue(p.locator("#continue-agent").is_checked())
-        p.get_by_role("button", name="Open in terminal").click()
-        p.wait_for_selector("#toast:has-text('Opening the session in a terminal window')")
+        p.get_by_role("button", name="Open in Claude CLI").click()
+        p.wait_for_selector("#toast:has-text('Opening the session in Claude Code')")
         self.assertEqual(len(opened), 1)
         self.assertIn("ask.py", opened[0])  # the continue prompt goes with it
         self.assertFalse(p.locator("#continue-agent").is_checked())
         p.get_by_role("button", name="All done").click()
-        p.wait_for_selector(".done-msg:has-text('Press Open in terminal below')")
+        p.wait_for_selector(".done-msg:has-text('Press Open in Claude CLI below')")
         self.assertNotIn("continue", self.last_done())  # the box was off: All done starts nothing
         self.assertEqual(self.errors, [])
 

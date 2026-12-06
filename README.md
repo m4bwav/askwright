@@ -105,7 +105,7 @@ The [wiki](https://github.com/m4bwav/askwright/wiki) has every command, lint rul
 After the last answer, the page's "Continue with agent" box hands the answers back to the Claude Code session that
 asked: a waiting agent picks them up, or "All done" resumes the session in the background. Buttons open it where you
 can watch: "Open in VS Code" (sessions started in VS Code), "Open in Claude Desktop" (when the app is installed) and
-"Open in terminal" (a new terminal window running `claude --resume` with the prompt). What to know:
+"Open in Claude CLI" (a new terminal window running `claude --resume` with the prompt). What to know:
 
 - A session inactive for 7 days is not resumed: other work has usually changed the project since. Copy the prompt
   into a fresh session instead.

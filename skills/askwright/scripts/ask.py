@@ -3876,7 +3876,7 @@ def open_in_desktop(d):
 
 
 def open_in_terminal(d, prompt):
-    """The page's Open in terminal button: Claude Code's command line resumes the session in a new terminal window,
+    """The page's Open in Claude CLI button: Claude Code's CLI resumes the session in a new terminal window,
     in the folder the session started in, with the continue prompt as its first message. Offered only when All done
     could resume it (nothing runs it now), so it never opens a second copy of a live session."""
     d, data = load_set(d)

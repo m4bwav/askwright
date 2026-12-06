@@ -317,7 +317,7 @@ Desktop is installed (the `claude://` link handler is registered on Windows, or 
 command line), which adopts the session. That link carries no prompt, so the button copies the prompt for the person
 to paste. Elsewhere, the page opens the link itself.
 
-When All done could resume the session (the second case above), the page also offers "Open in terminal" (`GET
+When All done could resume the session (the second case above), the page also offers "Open in Claude CLI" (`GET
 /api/agent` returns the id as `terminal`). `POST /api/agent/terminal` (local only) starts `claude --resume <id>
 "<prompt>"` in a terminal window of its own, in the session's folder: a new console on Windows, Terminal running a
 `.command` script on macOS, `x-terminal-emulator` elsewhere (the script reads the prompt from a file, so no shell

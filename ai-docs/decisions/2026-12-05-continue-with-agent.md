@@ -59,7 +59,7 @@ cannot be reached, so All done can hand the answers straight back to the session
 
 ## Learned after release (2026-12-06)
 
-- **Open in terminal** (owner's request): offered only where All done could resume the session, so it never opens
+- **Open in Claude CLI** (owner's request; named for what opens, the owner's pick over "Open in terminal"): offered only where All done could resume the session, so it never opens
   a second copy of a running one. The prompt is passed as the first message rather than copied, since the button is
   an explicit "continue there". On Windows, `CREATE_NEW_CONSOLE` runs `claude` directly; `wt.exe` was not used
   because it splits its command line at `;`.

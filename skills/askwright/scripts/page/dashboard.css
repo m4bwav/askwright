@@ -32,6 +32,7 @@
 body { margin: 0; }
 main { max-width: 86rem; margin: auto; padding: 2rem 1.5rem; }  /* 86rem: 25% wider than the old 68.75rem (1100px) */
 .brand { font-weight: 750; letter-spacing: .03em; color: var(--brand); }
+.brand-icon { display: inline-block; width: 1.5rem; height: 1.5rem; margin-right: .375rem; vertical-align: middle; }
 h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 12px 0; }
 header > p, footer { line-height: 1.6; }
 #summary { font-weight: 650; }

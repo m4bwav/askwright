@@ -6,6 +6,13 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.59.0
+
+### C-20261205-16 · 2026-12-05 · Tab titles count open questions, and an opt-in desktop notice for new ones
+- because: harvestwright plannotator-new-question-notify, adopted from Plannotator's Inbox (https://github.com/backnotprop/plannotator/tree/main/packages/inbox): an open count in the tab title and a notification asked for only on a click
+- files: skills/askwright/scripts/page/time.js, skills/askwright/scripts/page/app.js, skills/askwright/scripts/page/index.html, skills/askwright/scripts/page/dashboard.js, skills/askwright/scripts/page/dashboard.html, skills/askwright/scripts/page/dashboard.css, skills/askwright/scripts/page/project.js, tests/test_page.py
+- A tab in the background showed nothing when an agent added questions. Every page's tab title now starts with the number waiting, "(7) <title>", and drops it at zero: the set page counts questions still unanswered (answering lowers it at once), the project page its open questions, the sessions page the Inbox total. A "Notify me" button on the set page and the sessions page turns on a desktop notice when a poll finds new questions while the tab is hidden; the browser asks for permission only from that click, the choice is kept per server address, the first load never notifies, and a later notice replaces the earlier one. The button hides when the browser has no notifications or they are blocked. A background tab is still checked only as often as the browser lets its timers run.
+
 ## 0.58.0
 
 ### C-20261205-15 · 2026-12-05 · The start hook names sets still waiting on the person and says not to re-ask them in chat

@@ -563,6 +563,14 @@ class ShortcutTests(unittest.TestCase):
         svg = (Path(ask.__file__).parent / "page" / "favicon.svg").read_text(encoding="utf-8")
         self.assertIn("#1f7a7a", svg)
 
+    def test_every_tab_icon_is_the_card_stack_in_its_page_colour(self):
+        # The sessions and project tabs keep their own colour, so the three tabs stay apart, but show the same cards.
+        page = Path(ask.__file__).parent / "page"
+        question = (page / "favicon.svg").read_text(encoding="utf-8")
+        for name, colour in (("favicon-sessions.svg", "#3d7a4f"), ("favicon-project.svg", "#8a5bd0")):
+            svg = (page / name).read_text(encoding="utf-8")
+            self.assertEqual(svg, question.replace("#1f7a7a", colour), name)
+
     def test_shortcut_writes_a_launcher_that_opens_the_dashboard(self):
         with tempfile.TemporaryDirectory() as d:
             code, out = run_cli("shortcut", "--dir", d)

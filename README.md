@@ -1,6 +1,6 @@
 # askwright
 
-![askwright banner](.github/images/banner.jpg)
+![A robot keeps building at its workbench while question cards travel along a line to a person reading in an armchair, and answered cards travel back](.github/images/banner.jpg)
 
 When an AI agent needs you to decide things, askwright puts its questions on a local page, one per screen, and
 hands your answers back to the agent as files. You answer when you have a minute; the agent reads the answers

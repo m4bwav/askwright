@@ -13,9 +13,9 @@
   "source": null,
   "topic": "Agents asking people to decide: question sets served as one-question-per-screen local pages with media, guesses, notes and pasted images, answers read back from disk; question wording, form practice, local media serving and browser testing",
   "tier": "moderate",
-  "interval_days": 30,
-  "last_checked": "2026-10-24",
-  "next_due": "2026-11-23",
+  "interval_days": 15.0,
+  "last_checked": "2026-12-05",
+  "next_due": "2026-12-18",
   "verify_at_use": false,
   "volatile_claims": [],
   "contradiction": null,
@@ -32,12 +32,18 @@
       "m": null,
       "interval_after": 30,
       "note": "created"
+    },
+    {
+      "date": "2026-12-05",
+      "m": 0.65,
+      "interval_after": 15.0,
+      "note": "Plannotator's Inbox now covers most of the niche (README Other tools); Claude Code answers MCP elicitation; MCP Apps in Cursor; axe-core 4.14.1 vendored; cost: searches 23 · fetches 37 · tool calls 67"
     }
   ],
   "counts": {
     "learnings": 3,
     "changes": 2,
-    "research": 0,
+    "research": 1,
     "tests": 4
   },
   "consolidate_every": 25,

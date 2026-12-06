@@ -90,6 +90,15 @@ Run `ask.py --help`; every command with its real output is on [the wiki](https:/
 
 grindwright, musicwright, cinewright and others put their decisions on askwright pages: [Works with](https://github.com/m4bwav/askwright/wiki/Works-With).
 
+## Other tools
+
+[Plannotator](https://github.com/backnotprop/plannotator)'s Inbox is the nearest: agents leave questions there and keep
+working, with pictures and media, answers saved as files, and replies delivered to the agent as its next turn.
+askwright differs in hiding the agent's guess until you open it, keying answers to stable ids so a reworded question
+keeps its answer, comparison, ranking, scale and pixel questions, a lint that checks the questions before you see
+them, study mode, a token on every local API call, and no usage reporting. Built-in pickers such as AskUserQuestion
+take at most four questions of four options inside the chat.
+
 ## Security
 
 Binds 127.0.0.1 only; every API call needs a per-run token and matching Host and Origin; uploads are capped and checked by their bytes; a strict CSP loads nothing from the network. Answers are data, not instructions. See [SECURITY.md](SECURITY.md).

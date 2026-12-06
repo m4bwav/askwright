@@ -30,16 +30,19 @@
   document.body.append(shade, drawer);
   btn.setAttribute("aria-controls", "side-menu");
   btn.setAttribute("aria-expanded", "false");
-  let tools = null, lastFocus = null;
+  let tools = null, projects = null, lastFocus = null;
 
-  const link = (label, href, note, current) => {
-    const a = el("a", {href}, label);
-    if (note) a.append(el("span", {className: "note"}, note));
+  // One line per item: the label, and an optional short muted tag on the right (a count or a time).
+  const link = (label, href, tag, current) => {
+    const a = el("a", {href, title: label});
+    a.append(el("span", {className: "label"}, label));
+    if (tag) a.append(el("span", {className: "tag"}, tag));
     if (current) a.setAttribute("aria-current", "page");
-    return el("li", {}, "").appendChild(a).parentNode;
+    return el("li").appendChild(a).parentNode;
   };
   const action = (label, run) => {
-    const b = el("button", {type: "button", onclick: () => { close(); run(); }}, label);
+    const b = el("button", {type: "button", onclick: () => { close(); run(); }});
+    b.append(el("span", {className: "label"}, label));
     return el("li").appendChild(b).parentNode;
   };
   const section = (title, items, hint) => {
@@ -56,44 +59,54 @@
   };
   const ago = (t) => {
     const m = Math.round((Date.now() - t) / 60000);
-    return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago";
+    return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d";
   };
+  const PROJECT_ROWS = 8;
 
   function build() {
     const here = location.pathname + location.hash;
-    const main = remote() ? [] : [link("All sessions", "/sessions", "", here === "/sessions" || here === "/sessions#sessions"),
-      link("Projects", "/sessions#projects", "", here === "/sessions#projects"),
-      link("Unprocessed answers", "/sessions#unconsumed", "", here === "/sessions#unconsumed")];
-    const proj = document.querySelector("#project-line");
-    if (!remote() && proj && !proj.hidden && proj.getAttribute("href")) {
-      main.push(link(proj.textContent.replace(/^Project:\s*/, "") || "This project", proj.getAttribute("href"), "project"));
-    }
-    if (document.querySelector("#btn-overview")) {
-      main.push(action("All questions", () => document.querySelector("#btn-overview").click()));
-      main.push(action("Keyboard keys", () => document.querySelector("#btn-keys").click()));
-    }
-    const help = [link("README", "https://github.com/m4bwav/askwright#readme", "GitHub"),
-      link("Wiki", "https://github.com/m4bwav/askwright/wiki", "GitHub")];
-    help.forEach((li) => { const a = li.querySelector("a"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
-    const toolItems = (tools || []).map((t) => link(t.name, t.url, t.note || ""));
-    const recent = readRecent().filter((r) => r && typeof r.url === "string" && r.url.startsWith("/") && !r.url.startsWith("//"))
-      .map((r) => link(r.title, r.url, (r.project ? r.project + " · " : "") + ago(r.at), r.url === location.pathname));
+    const parts = [];
     const head = el("div", {className: "side-head"});
     head.append(el("span", {className: "side-brand"}, "askwright"),
       el("button", {type: "button", className: "side-close", onclick: close, title: "Close (Esc)"}, "×"));
     head.lastChild.setAttribute("aria-label", "Close menu");
-    const parts = [head, section("Go to", main.concat(help))];
-    if (!remote()) parts.push(section("Tools", toolItems, tools === null ? "Loading…" : "No other tool pages on this computer."));
+    parts.push(head);
+    if (!remote()) {
+      parts.push(section("Go to", [link("All sessions", "/sessions", "", here === "/sessions" || here === "/sessions#sessions"),
+        link("Unprocessed answers", "/sessions#unconsumed", "", here === "/sessions#unconsumed")]));
+    }
+    if (document.querySelector("#btn-overview")) {
+      parts.push(section("This set", [action("All questions", () => document.querySelector("#btn-overview").click()),
+        action("Keyboard keys", () => document.querySelector("#btn-keys").click())]));
+    }
+    if (!remote()) {
+      const proj = document.querySelector("#project-line");
+      const cur = proj && !proj.hidden && proj.getAttribute("href") ? proj.getAttribute("href") : location.pathname;
+      const list = (projects || []).slice().sort((a, b) =>
+        (b.href === cur) - (a.href === cur) || (b.pending > 0) - (a.pending > 0) || String(b.when).localeCompare(String(a.when)));
+      const rows = list.slice(0, PROJECT_ROWS).map((p) => link(p.name, p.href, p.pending ? String(p.pending) : "", p.href === location.pathname));
+      rows.push(link("All projects", "/sessions#projects", list.length > PROJECT_ROWS ? String(list.length) : "", here === "/sessions#projects"));
+      parts.push(section("Projects", rows));
+      if (tools === null || tools.length) {
+        parts.push(section("Tools", (tools || []).map((t) => link(t.name, t.url)), "Loading…"));
+      }
+    }
+    const recent = readRecent().filter((r) => r && typeof r.url === "string" && r.url.startsWith("/") && !r.url.startsWith("//"))
+      .map((r) => link(r.title, r.url, ago(r.at), r.url === location.pathname));
     parts.push(section("Recent", recent, "Question sets you open show up here."));
+    const help = [link("README", "https://github.com/m4bwav/askwright#readme"), link("Wiki", "https://github.com/m4bwav/askwright/wiki")];
+    help.forEach((li) => { const a = li.querySelector("a"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
+    parts.push(section("Help", help));
     drawer.replaceChildren(...parts);
   }
 
   async function loadTools() {
     if (tools !== null || remote()) return;
-    try {
-      const r = await fetch("/api/menu", {headers: {"X-Ask-Token": token}});
-      tools = r.ok ? ((await r.json()).tools || []) : [];
-    } catch (e) { tools = []; }
+    const get = async (url) => { const r = await fetch(url, {headers: {"X-Ask-Token": token}}); return r.ok ? r.json() : {}; };
+    const [t, p] = await Promise.all([get("/api/menu").catch(() => ({})), get("/api/projects").catch(() => ({}))]);
+    tools = t.tools || [];
+    projects = (p.projects || []).filter((x) => x && x.slug).map((x) => ({name: x.name || x.slug, href: "/projects/" + encodeURIComponent(x.slug),
+      pending: +x.pending || 0, when: x.last_worked || x.updated || ""}));
     if (!drawer.hidden) build();
   }
 

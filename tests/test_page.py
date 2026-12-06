@@ -993,6 +993,9 @@ class SideMenuTests(PageCase):
         for href in ("/sessions", "/sessions#projects", "/sessions#unconsumed"):
             self.assertEqual(menu.locator('a[href="%s"]' % href).count(), 1, href)
         self.assertEqual(menu.get_by_role("button", name="All questions").count(), 1)
+        self.assertEqual(menu.locator("section:has(h2:text('Projects')) a[href='/sessions#projects']").count(), 1)
+        heights = menu.locator("li > a, li > button").evaluate_all("els => els.map(e => e.getBoundingClientRect().height)")
+        self.assertTrue(all(h <= 36 for h in heights), heights)  # one line per item
         recent = menu.locator("section:has(h2:text('Recent')) a")
         self.assertTrue(recent.first.inner_text().startswith(title))
         self.assertEqual(recent.first.get_attribute("aria-current"), "page")

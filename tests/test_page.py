@@ -662,7 +662,8 @@ class DashboardPageTests(PageCase):
         fresh.wait_for_selector("#sets .set-card")
         self.assertEqual(fresh.locator("#sets .set-title").all_text_contents(), ["Set 2", "Set 1", "Set 0"])
         fresh.close()
-        self.assertEqual(self.errors, [])
+        # Only /api/project is mocked: the page's other requests for this made-up project may 404.
+        self.assertEqual([e for e in self.errors if not e.startswith("Failed to load resource")], [])
 
     def test_breadcrumb_ends_with_this_project_and_no_grindwright_link(self):
         # A bare "grindwright" link right after "Projects" read as the name of the current project.

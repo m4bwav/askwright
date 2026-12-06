@@ -12,6 +12,10 @@ From the repository root: `python tests/check_skills.py`, `python tests/test_ask
 
 ## Runs
 
+### T-20261205-1 · 2026-12-05 · repository suites after the research refresh · Windows 10, Python 3.13, Playwright 1.65.3, Chrome · all passed
+- test_page 83/83 with the vendored axe-core 4.14.1 (its new label-in-name rule finds nothing), test_ask 221 (1 skip), check_skills, bump.py and budget.py pass. The eval suite was not re-run: SKILL.md and the triggers are unchanged.
+- led to: C-20261205-21
+
 ### T-20261106-1 · 2026-11-06 · repository suites · Windows, Python 3.14, Chrome · all passed
 - test_ask, test_page (including RefsAndTabsTests), test_visual and check_skills passed; screenshots checked by eye in dark and at phone width. The fresh-agent evals were not re-run.
 - led to: C-20261106-1

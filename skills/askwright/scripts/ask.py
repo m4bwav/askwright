@@ -9,6 +9,7 @@ Commands: run `ask.py --help`; every command with its output is on the wiki.
 <set> is a folder holding questions.json, or the file itself. The server writes answers.json, events.jsonl,
 attachments/ and server.json next to it; a study set (a quiz) also gets results.json, one entry per attempt.
 """
+# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 
 import argparse
 import base64
@@ -3751,7 +3752,6 @@ def pending_sets(cwd=None):
     return rows
 
 
-# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator tier - 2026-12-05
 WAITING_MAX = 5
 NO_REASK = ("Those questions stay on the page: when the person writes in chat, say which sets wait and give the link "
             "(ask.py serve <set> --detach reuses the server and prints it); do not ask them again in chat or with "

@@ -2,6 +2,7 @@
 
 Run from the repository root: python tests/test_ask.py
 """
+# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 
 import copy
 import http.client

@@ -1,7 +1,7 @@
 ---
 name: askwright
 description: "Use whenever you need the user to decide things you cannot settle yourself and a chat question is not enough: several decisions at once, takes, clips or images to compare, video or audio to review, a major call that needs a one-pager, or answers that come in over hours ('ask me about these takes', 'make me a decision page', 'put these questions on a page'). Also quizzes that grade and explain ('quiz my kid on this homework', 'make a review quiz'). Writes questions as data, lints them, serves one per screen on 127.0.0.1, reads answers back from disk (ask.py). Not for one quick yes/no (ask in chat) or surveys of other people. Also 'sweep my askwright answers' and 'refresh askwright'."
-# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator tier - 2026-12-05
+# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 ---
 
 # askwright

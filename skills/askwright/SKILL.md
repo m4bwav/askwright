@@ -1,6 +1,7 @@
 ---
 name: askwright
 description: "Use whenever you need the user to decide things you cannot settle yourself and a chat question is not enough: several decisions at once, takes, clips or images to compare, video or audio to review, a major call that needs a one-pager, or answers that come in over hours ('ask me about these takes', 'make me a decision page', 'put these questions on a page'). Also quizzes that grade and explain ('quiz my kid on this homework', 'make a review quiz'). Writes questions as data, lints them, serves one per screen on 127.0.0.1, reads answers back from disk (ask.py). Not for one quick yes/no (ask in chat) or surveys of other people. Also 'sweep my askwright answers' and 'refresh askwright'."
+# harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 ---
 
 # askwright
@@ -110,8 +111,8 @@ python <this folder>/scripts/ask.py status <set> --wait-done --claim --timeout 3
 ```
 
 It returns on "All done" or at the deadline. Continue only if `claim.claimed` is true, so duplicate
-signals cause one continuation. "I'm done for now" keeps the wait going. Answers after a session closed:
-`ask.py pending` lists them (a Claude Code start hook does this for the folder).
+signals cause one continuation. "I'm done for now" keeps the wait going. `ask.py pending` lists late answers and
+waiting sets; never re-ask waiting questions in chat.
 
 ## Step 5: read and report
 
@@ -138,7 +139,7 @@ Report in one or two lines before acting: "6 answered, 1 note only (g08-arrow), 
   Sweep of unused answers: [references/sweep.md](references/sweep.md).
 - A new round (rerolled takes, a follow-up): `ask.py add <set> <questions.json>` (it lints; never hand-edit questions.json); give each new question
   `supersedes: "<old id>"` and the old one is marked superseded. Never leave a replaced question open.
-- `ask.py close <set> <qid> --withdrawn "<reason>"` for a question that no longer matters.
+- `ask.py close <set> <qid> --withdrawn "<reason>"` for a question that no longer matters or settled in chat.
 - `ask.py stop <set>` when the set is finished (by the PID in `server.json`, after a ping proves the server owns it).
 
 ## Rules

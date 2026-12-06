@@ -16,12 +16,13 @@ Topic: Agents asking people to decide: question sets served as one-question-per-
 
 ## Open questions
 
-- Can a Claude Code mod deliver askwright answers as the next turn on Windows, replacing Step 4's background `status --wait-done` (R-20261205-2)? Plannotator's mod does not run on Windows, `-p` or the SDK.
-- Should askwright import or export Plannotator's `:::question` blocks, so a set can move between the two (R-20261205-1)?
+- Can a Claude Code mod deliver askwright answers as the next turn on Windows, replacing Step 4's background `status --wait-done` (R-20261205-2)? Plannotator's mod does not run on Windows, `-p` or the SDK. Its "Send now" (one answer into the running turn) is not wanted: it breaks the round model, and PR #140 resumes the session on All done.
+- Should askwright import or export Plannotator's `:::question` blocks, so a set can move between the two (R-20261205-1)? Mapping if built: choice, multi and text map directly, Recommended to the hidden guess, Stakes to `why`, Reversible to `reversible`, Shows to media. Build only if a user asks.
 - Codex's `request_user_input` schema: `codex app-server generate-json-schema` is the official source; not yet generated (R-20261205-5). Matters only for a later native front-end.
 - Synthetic paste under Playwright in Firefox and WebKit: expected to fail in Firefox (bug 2027025); the paste case stays Chromium-only (R-20261205-8).
 - Safari playback of the served media (Range is implemented and tested at the HTTP level; no Safari run yet).
 - Resolved this refresh: Plannotator was read (R-20261205-1); Claude Code does answer MCP elicitation (R-20261205-3).
+- Plannotator's per-question "Stopped:" and "Holds up:" lines: not built, since none of 117 open local questions said the agent could not go on. A later option: a live "agent is waiting now" record written by `status --wait-done`.
 
 ## Search plan
 

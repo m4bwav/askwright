@@ -293,13 +293,17 @@ class DashboardPageTests(PageCase):
             self.assertEqual(p.evaluate(line, words), "underline", words)
 
     def test_sessions_header_shows_the_icon_beside_the_menu_unlinked(self):
-        # The teal icon sits right of the menu button, before the name; on the sessions page it links nowhere.
+        # The icon sits right of the menu button, before the name; on the sessions page it links nowhere, so it
+        # takes the name's blue rather than the teal that marks links and buttons.
         p = self.page
         p.goto(self.url + "sessions")
-        icon = p.locator("header .brand > .menu-btn + img.brand-icon")
-        self.assertEqual(icon.get_attribute("src"), "/favicon.svg")
-        p.wait_for_function("document.querySelector('.brand-icon').naturalWidth > 0")
-        self.assertEqual(p.locator("header .brand a:has(img)").count(), 0)
+        icon = p.locator("header .brand > .menu-btn + svg.brand-icon")
+        self.assertEqual(p.locator("header .brand a:has(.brand-icon)").count(), 0)
+        tile, mark, dot, card, name = p.evaluate("""() => { const c = s => getComputedStyle(document.querySelector(s));
+            return [c('.brand-icon .tile').fill, c('.brand-icon .mark').stroke, c('.brand-icon .dot').fill,
+                    c('.brand-icon .card').fill, c('header .brand').color]; }""")
+        self.assertEqual([tile, mark, dot], [name] * 3)
+        self.assertNotEqual(card, tile)
         b, i = p.locator("#menu-btn").bounding_box(), icon.bounding_box()
         self.assertGreaterEqual(i["x"], b["x"] + b["width"])
         self.assertLess(abs((i["y"] + i["height"] / 2) - (b["y"] + b["height"] / 2)), 2)

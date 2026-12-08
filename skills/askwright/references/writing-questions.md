@@ -80,6 +80,10 @@ combinations into one-pick options ("A and B", "those two plus C and D"); lint w
   reader needs several images visible together; `media_layout: "stack"` is available.
 - Preview real media at desktop and phone widths. Cases should fit the viewing area, with a full-size link for
   details; the reader should not scroll past a wall of images to answer.
+- When the choice is how something will look in use (an icon, a marker, a HUD element, a sprite), show each
+  option at the size it has there, on what it sits on: a crop of the real screen or a mock-up at the real
+  resolution, kept narrow enough that the page does not shrink it. An enlarged copy may sit beside it, never in
+  its place: otherwise the person judges the enlargement, not the thing they will see (R-20261208-1).
 - Use H.264/AAC `.mp4` side-by-side pairs for takes; put the takes on random sides and record them in `sides`.
 - `look_for` names the moment and the test: "The arrow from 6.0 s: does it stay in his neck when he falls?".
   Each time becomes a jump button; `[` and `]` step through them.

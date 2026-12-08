@@ -10,8 +10,6 @@ let wantedProject = new URLSearchParams(location.search).get("project");
 if (wantedProject === null) {
   try { wantedProject = localStorage.getItem("askwright-project") || ""; } catch (e) { wantedProject = ""; }
 }
-let projectMeta = new Map();
-let projectsSnapshot = null;
 const STATUS = {"needs-direction": "Needs direction", "paused": "Paused", "done": "Done", "active": "Active"};
 const showAll = document.querySelector("#show-all");
 const showBroken = document.querySelector("#show-broken");
@@ -166,7 +164,6 @@ function render() {
   if (!visible.length) sessions.append(node("p", rows.length ?
     "No sessions match this view. Try another list, All sessions or clear the filters." :
     "No sessions registered yet. Agents register automatically when they create or serve an askwright set."));
-  renderProjects();
   document.querySelector("#summary").textContent =
     `${needs(inView.reduce((sum, row) => sum + (row.pending || 0), 0))} attention across ` +
     `${plural(inView.filter(row => row.pending > 0).length, "session")}. Showing ${visible.length} of ` +
@@ -282,20 +279,15 @@ function detail(row) {
   return out;
 }
 
-// The Projects tab: one row per project, most open questions first, then most recently worked on.
+// The Projects tab: one row per project that has sets, most open questions first, then most recently worked on.
+// It draws from this browser's copy of /api/projects (menu.js keeps it) at once and again whenever the server's
+// list differs; until a first list exists the tab stays empty rather than saying there are none.
 function renderProjects() {
   const panel = document.querySelector("#projects");
-  const counts = new Map();
-  for (const row of rows) {
-    if (!row.project) continue;
-    const c = counts.get(row.project.slug) || {name: row.project.name, sets: 0, pending: 0, last: null};
-    c.sets += 1;
-    c.pending += row.pending || 0;
-    if (row.last_worked && (!c.last || Date.parse(row.last_worked) > Date.parse(c.last))) c.last = row.last_worked;
-    counts.set(row.project.slug, c);
-  }
-  const items = [...counts].sort((a, b) => b[1].pending - a[1].pending ||
-    (Date.parse(b[1].last) || 0) - (Date.parse(a[1].last) || 0) || a[1].name.localeCompare(b[1].name));
+  const list = askProjects.list();
+  if (!list) return;
+  const items = list.filter(c => c.sets > 0).sort((a, b) => b.pending - a.pending ||
+    (Date.parse(b.last_worked) || 0) - (Date.parse(a.last_worked) || 0) || a.name.localeCompare(b.name));
   document.querySelector("#tab-projects").textContent = `Projects (${items.length})`;
   if (!items.length) {
     panel.replaceChildren(node("p", "No projects yet. A set names its project with ask.py new --project.", "empty"));
@@ -308,20 +300,20 @@ function renderProjects() {
   thead.append(head);
   const body = node("tbody", "");
   const paged = askPager("projects", items, renderProjects);
-  for (const [slug, c] of paged.rows) {
+  for (const c of paged.rows) {
     const tr = node("tr", "", "row");
     const name = node("td", "", "title");
     const a = node("a", c.name);
-    a.href = "/projects/" + encodeURIComponent(slug);
+    a.href = "/projects/" + encodeURIComponent(c.slug);
     name.append(a);
-    const meta = projectMeta.get(slug) || {};
     const status = node("td", "", "status-cell");
-    const pill = node("span", STATUS[meta.status || "active"], "status");
-    pill.dataset.status = meta.status || "active";
-    if (meta.direction) pill.title = meta.direction;
+    const state = STATUS[c.status] ? c.status : "active";
+    const pill = node("span", STATUS[state], "status");
+    pill.dataset.status = state;
+    if (c.direction) pill.title = c.direction;
     status.append(pill);
     const when = node("td", "", "updated");
-    if (c.last) when.append(askTime.el(c.last, ""));
+    if (c.last_worked) when.append(askTime.el(c.last_worked, ""));
     tr.append(name, status, node("td", plural(c.sets, "set"), "num"), node("td", c.pending ? `${c.pending} open` : "none", "num"), when);
     body.append(tr);
   }
@@ -509,6 +501,7 @@ function refresh() {
 
 async function loadSessions() {
   sessions.setAttribute("aria-busy", "true");
+  askProjects.refresh().catch(() => { /* the Projects tab keeps the list it shows */ });
   try {
     const data = await api("/api/sessions");
     const next = JSON.stringify(data.sessions);
@@ -538,15 +531,6 @@ async function loadSessions() {
     stale.hidden = !data.stale;
     stale.textContent = data.stale ? `Server ${data.server_version} is older than ${data.stale} on disk; ` +
       "run ask.py dashboard to restart it." : "";
-    try {
-      const list = (await api("/api/projects")).projects;
-      const key = JSON.stringify(list.map(p => [p.slug, p.status, p.direction]));
-      if (key !== projectsSnapshot) {
-        projectsSnapshot = key;
-        projectMeta = new Map(list.map(p => [p.slug, p]));
-        renderProjects();
-      }
-    } catch (e) { /* the Projects tab shows Active until this works */ }
     report("");
   } catch (e) {
     report(snapshot === null ? `Cannot load sessions: ${e.message}. Is the askwright server running?` :
@@ -606,6 +590,8 @@ document.addEventListener("keydown", event => {
 document.querySelector("#refresh").addEventListener("click", refresh);
 askNotify.control(document.querySelector("#notify"), text => { document.querySelector("#action-status").textContent = text; });
 window.addEventListener("pageshow", refresh);
+askProjects.onChange(renderProjects);
+renderProjects();
 refresh();
 setInterval(refresh, 5000);
 

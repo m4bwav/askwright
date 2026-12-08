@@ -219,6 +219,37 @@ class DashboardPageTests(PageCase):
         p.click("#tab-projects")
         p.wait_for_selector("#projects .status:has-text('Needs direction')")
 
+    def test_projects_show_from_the_browser_copy_and_follow_changes(self):
+        _, data = ask.load_set(self.other)
+        data["project"] = "Site work"
+        ask.write_json_atomic(self.other / "questions.json", data)
+        ask.register_set(self.other)
+        p = self.page
+        p.goto(self.url + "sessions#projects")
+        p.wait_for_selector("#projects a[href='/projects/site-work']")
+        stored = "() => JSON.parse(localStorage.getItem('askwright-projects')).projects.map(x => x.slug + ':' + x.status)"
+        self.assertIn("site-work:active", p.evaluate(stored))
+        # The server does not answer: the tab and the menu still list the projects from this browser's copy.
+        for api in ("**/api/projects", "**/api/sessions"):
+            p.route(api, lambda r: r.abort())
+        p.reload()
+        p.wait_for_selector("#projects a[href='/projects/site-work']")
+        p.click("#menu-btn")
+        p.wait_for_selector("#side-menu a[href='/projects/site-work']")
+        self.assertEqual(p.locator("#sessions tbody").count(), 0)  # only the projects come from the copy
+        # A change on the server reaches the open menu, the tab and the stored copy without a reload.
+        p.unroute("**/api/projects")
+        p.unroute("**/api/sessions")
+        ask.ensure_project("Site work", direction="Which hero image?")
+        ask.ensure_project("New work", description="No sets yet")
+        p.keyboard.press("Escape")
+        p.click("#menu-btn")
+        p.wait_for_selector("#side-menu a[href='/projects/new-work']")
+        p.wait_for_selector("#projects .status:has-text('Needs direction')")
+        self.assertEqual(p.locator("#projects a[href='/projects/new-work']").count(), 0)  # the tab lists projects with sets
+        self.assertIn("site-work:needs-direction", p.evaluate(stored))
+        self.assertIn("new-work:active", p.evaluate(stored))
+
     def test_settings_switch_turns_remote_access_on_and_off(self):
         ask.write_json_atomic(Path(self.home.name, "remote.json"),
                               {"enabled": False, "host": "pc.example.ts.net", "owner": "o@example.com",
@@ -546,8 +577,11 @@ class DashboardPageTests(PageCase):
                  "project": {"slug": "p%d" % (i % 30), "name": "Project %02d" % (i % 30)}} for i in range(n)]
 
     def test_paging_keeps_place_in_url(self):
-        body = json.dumps({"ok": True, "sessions": self.fake_sessions(60)})
+        fake = self.fake_sessions(60)
+        body = json.dumps({"ok": True, "sessions": fake})
         self.page.route("**/api/sessions", lambda r: r.fulfill(status=200, content_type="application/json", body=body))
+        listed = json.dumps(ask.list_projects([dict(r, project=dict(r["project"], path="")) for r in fake]))
+        self.page.route("**/api/projects", lambda r: r.fulfill(status=200, content_type="application/json", body=listed))
         p = self.open()
         self.assertEqual(p.locator("#sessions tbody").count(), 25)
         nav = p.locator("#sessions .pager")

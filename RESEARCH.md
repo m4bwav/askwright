@@ -70,6 +70,13 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20261208-1 · 2026-12-08 · Look choices shown at the size they have in use
+- Summary: one game maker's account of a question round an agent runs before building: it reads the code, notes and reference first and asks only what is left; every question sits on one clickable page with lettered options, a small picture per option (drawing, screenshot or short animation), one suggested pick, a "neither" and a note box; the picks are copied word for word into the task record. askwright already has all of that except one rule the maker calls out: visual options are drawn at their real in-game size, so the pick is not made from an enlarged version. Added to writing-questions.md as one bullet. One person's practice, no measurement.
+- Track: practice
+- Sources: [r/aigamedev post 1ydy11g and the maker's reply on the question round](https://www.reddit.com/r/aigamedev/comments/1ydy11g/im_a_pathfinder_tabletop_game_master_not_a/) (read 2026-12-08 through a public archive)
+- Magnitude: 0.1
+- Applied: C-20261208-1
+
 ### R-20261205-10 · 2026-12-05 · Refresh baseline: what held, and the quiet tracks
 - Summary: refresh pass for 2026-10-24 to 2026-12-05 (one researcher, four tracks). Held: CPython main still has no Range/206 handling, keeps `allow_reuse_address = True` and follows symlinks (3.15 only added `extra_response_headers` and `default_content_type`). Tooling: small local "agent inbox" tools exist (Agentdesk, AskUserQuestionPlus, askuserquestion-mcp), but none has media in questions, so they are noted only. Practice is quiet: the clarifying-question papers (ClarEval, HiL-Bench, Ask or Assume) predate the last check, and HN has had no AskUserQuestion stories since July. The New Stack warns that an agent asking asynchronously may build one option before the answer arrives; askwright's "say which part changes" rule covers that. Testing: no decision-page skill ships evals; Tessl hosts evals for "ask-questions-if-underspecified" (branch-eliminating, scannable questions), a lead for case wording. cost: searches 23 · fetches 37 · tool calls 67.
 - Track: subject

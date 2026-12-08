@@ -19,9 +19,53 @@
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch (e) { /* private mode: no recent list */ }
   };
 
+  // The project list changes rarely and /api/projects is slow, so the last list is kept in this browser and shown at
+  // once. refresh() asks the server; only a list that differs is stored and handed to the onChange listeners (the
+  // menu here, the Projects tab on /sessions). Another tab's refresh reaches this one through the storage event.
+  const PROJECTS_KEY = "askwright-projects";
+  const token = (document.querySelector('meta[name="ask-token"]') || {}).content || "";
+  const slim = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.slug).map((x) => ({
+    slug: String(x.slug), name: String(x.name || x.slug), status: x.status || "active", direction: x.direction || "",
+    pending: +x.pending || 0, sets: Array.isArray(x.sets) ? x.sets.length : +x.sets || 0,
+    last_worked: x.last_worked || x.updated || ""}));
+  const readProjects = (raw) => {
+    try { const c = JSON.parse(raw || "null"); return c && Array.isArray(c.projects) ? slim(c.projects) : null; } catch (e) { return null; }
+  };
+  let projectList = null, projectTask = null;
+  try { projectList = readProjects(localStorage.getItem(PROJECTS_KEY)); } catch (e) { /* storage unavailable: no cache */ }
+  const projectListeners = [];
+  const changed = (next) => {
+    if (JSON.stringify(next) === JSON.stringify(projectList)) return false;
+    projectList = next;
+    projectListeners.forEach((fn) => fn(next));
+    return true;
+  };
+  window.askProjects = {
+    list: () => projectList,
+    onChange: (fn) => { projectListeners.push(fn); },
+    refresh() {
+      if (!projectTask) {
+        projectTask = fetch("/api/projects", {headers: {"X-Ask-Token": token}}).then(async (r) => {
+          const data = await r.json();
+          if (!r.ok || !data.ok) throw new Error(data.error || `Request failed (${r.status})`);
+          const next = slim(data.projects);
+          if (changed(next)) {
+            try { localStorage.setItem(PROJECTS_KEY, JSON.stringify({at: Date.now(), projects: next})); } catch (e) { /* not kept */ }
+          }
+          return next;
+        }).finally(() => { projectTask = null; });
+      }
+      return projectTask;
+    },
+  };
+  addEventListener("storage", (e) => {
+    if (e.key !== PROJECTS_KEY) return;
+    const next = readProjects(e.newValue);
+    if (next) changed(next);
+  });
+
   const btn = document.querySelector("#menu-btn");
   if (!btn) return;
-  const token = (document.querySelector('meta[name="ask-token"]') || {}).content || "";
   const remote = () => document.body.dataset.remote === "1";
   const drawer = el("nav", {id: "side-menu", className: "side-menu", hidden: true});
   drawer.setAttribute("aria-label", "Menu");
@@ -30,7 +74,7 @@
   document.body.append(shade, drawer);
   btn.setAttribute("aria-controls", "side-menu");
   btn.setAttribute("aria-expanded", "false");
-  let tools = null, projects = null, settings = "", lastFocus = null, isOpen = false, hideTimer = 0;
+  let tools = null, settings = "", lastFocus = null, isOpen = false, hideTimer = 0;
   const SLIDE_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 130;
 
   // One line per item: the label, and an optional short muted tag on the right (a count or a time).
@@ -84,7 +128,8 @@
     if (!remote()) {
       const proj = document.querySelector("#project-line");
       const cur = proj && !proj.hidden && proj.getAttribute("href") ? proj.getAttribute("href") : location.pathname;
-      const list = (projects || []).slice().sort((a, b) =>
+      const list = (projectList || []).map((x) => ({name: x.name, href: "/projects/" + encodeURIComponent(x.slug),
+        pending: x.pending, when: x.last_worked})).sort((a, b) =>
         (b.href === cur) - (a.href === cur) || (b.pending > 0) - (a.pending > 0) || String(b.when).localeCompare(String(a.when)));
       const rows = list.slice(0, PROJECT_ROWS).map((p) => link(p.name, p.href, p.pending ? String(p.pending) : "", p.href === location.pathname));
       rows.push(link("All projects", "/sessions#projects", list.length > PROJECT_ROWS ? String(list.length) : "", here === "/sessions#projects"));
@@ -99,19 +144,25 @@
     const help = [link("README", "https://github.com/m4bwav/askwright#readme"), link("Wiki", "https://github.com/m4bwav/askwright/wiki")];
     help.forEach((li) => { const a = li.querySelector("a"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
     parts.push(section("Help", help));
+    // A rebuild while open (tools or projects arrived) keeps focus on the same item, by position.
+    const items = () => [...drawer.querySelectorAll("a[href], button")];
+    const at = drawer.contains(document.activeElement) ? items().indexOf(document.activeElement) : -1;
     drawer.replaceChildren(...parts);
+    if (at >= 0) (items()[at] || drawer).focus();
   }
 
-  async function loadTools() {
-    if (tools !== null || remote()) return;
-    const get = async (url) => { const r = await fetch(url, {headers: {"X-Ask-Token": token}}); return r.ok ? r.json() : {}; };
-    const [t, p] = await Promise.all([get("/api/menu").catch(() => ({})), get("/api/projects").catch(() => ({}))]);
+  // Tools are asked for once per page; projects show from this browser's copy and are checked on every open.
+  async function load() {
+    if (remote()) return;
+    askProjects.refresh().catch(() => { /* keep the copy already shown */ });
+    if (tools !== null) return;
+    const r = await fetch("/api/menu", {headers: {"X-Ask-Token": token}}).catch(() => null);
+    const t = r && r.ok ? await r.json().catch(() => ({})) : {};
     tools = t.tools || [];
     settings = t.settings || "";  // the shared server's Settings page (Remote access), absent on a set's own server
-    projects = (p.projects || []).filter((x) => x && x.slug).map((x) => ({name: x.name || x.slug, href: "/projects/" + encodeURIComponent(x.slug),
-      pending: +x.pending || 0, when: x.last_worked || x.updated || ""}));
     if (isOpen) build();
   }
+  askProjects.onChange(() => { if (isOpen && !remote()) build(); });
 
   function open() {
     lastFocus = document.activeElement;
@@ -124,7 +175,7 @@
     btn.setAttribute("aria-expanded", "true");
     document.body.classList.add("side-open");
     (drawer.querySelector("a, button") || drawer).focus();
-    loadTools();
+    load();
   }
   function close() {
     if (!isOpen) return;

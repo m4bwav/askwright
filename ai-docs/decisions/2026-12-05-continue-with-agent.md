@@ -76,6 +76,22 @@ cannot be reached, so All done can hand the answers straight back to the session
   followed the old continue prompt never ran it, and the pull request stayed a draft after its work was done (fixed
   in PR 144: the prompt now ends with the gh-applied step).
 
+## Routing the link to one window (2026-12-09, VS Code 1.144, extension 2.1.340)
+
+- The owner reported Open in VS Code often opened the wrong project. `code <folder>` run from the server does not
+  reliably bring that window to the front (likely Windows' foreground-lock rule for background processes; not
+  tested), so the link went to whichever window was last in front.
+- VS Code's main process routes a protocol link whose query has `windowId=<n>` to window n (`URLHandlerRouter` in
+  `out/mainImpl.js`), and the window that handles it calls `focusWindow` in force mode. Its pattern is the unanchored
+  `window:<n>`, so 2 also matches 22: askwright does not route by id when another window's id starts with the same
+  digits.
+- `code --status` (about 3 seconds) prints `window [n] (<title>)` and `extension-host [n]` lines in a tab-separated,
+  indented process tree. A Claude Code session started from the extension is a child of its window's extension host,
+  and its pid is the one `claude agents --json` reports, so a running session names its window exactly. Checked
+  live: four sessions and folders across three windows all resolved to the right window.
+- The extension's `/open` handler reads only `session` and `prompt`; the extra `windowId` does not disturb it. In
+  2.1.340 the "Couldn't open that session here" notice from 2.1.337 is gone.
+
 ## Dead ends
 
 - A headless relay (`claude -p` calling SendMessage to the open session) was refused by the auto-mode permission

@@ -4048,10 +4048,76 @@ def remote_agent_state(st):
             "detail": "The agent cannot be continued from here right now; continue it at the computer."}
 
 
+def vscode_windows(status):
+    """From `code --status`: ({pid: window id} for every process under a window's extension host, {window id:
+    title}). The process table is tab-separated (CPU, memory, pid, process), and the process column's indent shows
+    which process started which; an `extension-host [N]` line serves window N."""
+    owner, titles, stack = {}, {}, []
+    for line in status.splitlines():
+        cols = line.split("\t", 3)
+        if len(cols) < 4 or not cols[2].strip().isdigit():
+            continue
+        proc = cols[3].rstrip()
+        indent, proc = len(proc) - len(proc.lstrip(" ")), proc.strip()
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        w = re.match(r"window \[(\d+)\] \((.*)\)$", proc)
+        if w:
+            titles[int(w.group(1))] = w.group(2)
+        host = re.match(r"extension-host \[(\d+)\]", proc)
+        win = int(host.group(1)) if host else stack[-1][1] if stack else None
+        stack.append((indent, win))
+        if win is not None:
+            owner[int(cols[2])] = win
+    return owner, titles
+
+
+def vscode_window(code, sid, folder):
+    """The id of the VS Code window that should open the session, or None. A running session is a child of its
+    window's extension host, so its pid names the window. A closed one goes to the window running other sessions in
+    its folder, else to the only window whose title names the folder (VS Code's default title shows the folder name)."""
+    argv, env = code
+    try:
+        r = subprocess.run(argv + ["--status"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                           creationflags=0x08000000 if os.name == "nt" else 0)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = r.stdout.decode("utf-8", "replace") if isinstance(r.stdout, bytes) else r.stdout or ""
+    owner, titles = vscode_windows(out if r.returncode == 0 else "")
+    if not owner and not titles:
+        return None
+    cli, rows = claude_cli(), {}
+    try:
+        rows = running_agents(cli) if cli else {}
+    except AskError:
+        pass
+    def found():
+        pid = (rows.get(sid) or {}).get("pid")
+        if pid in owner:
+            return owner[pid]
+        if not folder:
+            return None
+        key = os.path.normcase(os.path.normpath(folder))
+        near = {owner[x["pid"]] for x in rows.values() if x.get("pid") in owner and isinstance(x.get("cwd"), str)
+                and (os.path.normcase(os.path.normpath(x["cwd"])) + os.sep).startswith(key + os.sep)}
+        if len(near) == 1:
+            return near.pop()
+        name = f" - {Path(folder).name} - "
+        named = [w for w, title in titles.items() if name in f" - {title} - "]
+        return named[0] if len(named) == 1 else None
+    win = found()
+    others = set(owner.values()) | set(titles)
+    if win is not None and any(w != win and str(w).startswith(str(win)) for w in others):
+        return None  # VS Code matches windowId=2 against window:22 too (an unanchored pattern): not safe to route
+    return win
+
+
 def open_in_vscode(d, prompt):
-    """The page's Open in VS Code button. A VS Code window lists only its own folder's sessions, and a link goes to
-    the window last in front, so VS Code is first told to open the session's folder (which brings its window to the
-    front), then given the link. Without VS Code's command line, the page opens the link itself."""
+    """The page's Open in VS Code button. A VS Code window lists only its own folder's sessions, so the link must
+    reach the right window: VS Code routes a link carrying windowId=<n> to window n and brings it to the front
+    (`vscode_window` finds n). When no window is found, VS Code is told to open the session's folder (which brings its
+    window to the front, or opens one), then given the link, which goes to the window last in front. Without VS Code's
+    command line, the page opens the link itself."""
     d, data = load_set(d)
     st = agent_state(d, data)
     sid = st.get("vscode")
@@ -4069,11 +4135,19 @@ def open_in_vscode(d, prompt):
     t = session_transcript(sid)
     folder = session_folder(t) if t else None
     code = vscode_cli()
-    if not code or not folder or not Path(folder).is_dir():
+    if not code:
+        return {"ok": True, "opened": False, "link": link}
+    window = vscode_window(code, sid, folder)
+    if window is not None:
+        link += f"&windowId={window}"
+        steps = [["--open-url", link]]
+    elif folder and Path(folder).is_dir():
+        steps = [[folder], ["--open-url", link]]
+    else:
         return {"ok": True, "opened": False, "link": link}
     argv, env = code
     try:
-        for args in ([folder], ["--open-url", link]):
+        for args in steps:
             r = subprocess.run(argv + args, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
                                creationflags=0x08000000 if os.name == "nt" else 0)
             if r.returncode:

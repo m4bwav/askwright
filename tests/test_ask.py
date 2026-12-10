@@ -2723,12 +2723,12 @@ class ContinueAgentTests(ServerCase):
         os.utime(self.transcript, (old, old))
         self.assertNotIn("vscode", self.api("/api/agent")[1])  # VS Code could not find an old session either
 
-    def open_vscode(self, prompt="Continue P & 100% of it"):
+    def open_vscode(self, prompt="Continue P & 100% of it", status=b""):
         runs = []
 
         def fake_run(cmd, **kw):
             runs.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+            return subprocess.CompletedProcess(cmd, 0, status if cmd[-1] == "--status" else b"", b"")
         with mock.patch.object(ask, "vscode_cli", lambda: (["code-fake"], {})), \
                 mock.patch.object(ask, "VSCODE_FOCUS_SECONDS", 0), mock.patch.object(ask.subprocess, "run", fake_run):
             st, out = self.api("/api/agent/vscode", {"prompt": prompt})
@@ -2738,15 +2738,58 @@ class ContinueAgentTests(ServerCase):
     def test_open_in_vscode_brings_the_folder_forward_then_sends_the_link(self):
         self.assertFalse(self.open_vscode()[0]["opened"])  # not a VS Code session
         self.vscode_set()
-        out, runs = self.open_vscode()
+        out, runs = self.open_vscode()  # no window found in VS Code's status: the folder's window first
         self.assertTrue(out["opened"])
-        self.assertEqual(runs[0], ["code-fake", str(self.work)])  # the folder the session started in, first
-        self.assertEqual(runs[1][:2], ["code-fake", "--open-url"])
-        self.assertEqual(runs[1][2], "vscode://anthropic.claude-code/open?session=" + SID
+        self.assertEqual(runs[0], ["code-fake", "--status"])
+        self.assertEqual(runs[1], ["code-fake", str(self.work)])  # the folder the session started in
+        self.assertEqual(runs[2][:2], ["code-fake", "--open-url"])
+        self.assertEqual(runs[2][2], "vscode://anthropic.claude-code/open?session=" + SID
                          + "&prompt=Continue%20P%20%26%20100%25%20of%20it")
         with mock.patch.object(ask, "vscode_cli", lambda: None):  # no command line: the page opens the link
             out = self.api("/api/agent/vscode", {"prompt": "x"})[1]
         self.assertEqual((out["opened"], out["link"].endswith("&prompt=x")), (False, True))
+
+    VSCODE_STATUS = ("CPU %\tMem MB\t   PID\tProcess\n"
+                     "    0\t   233\t 13476\tcode\n"
+                     "    0\t   135\t 18080\tpty-host\n"
+                     "    0\t    74\t    41\t     pwsh.exe -noexit\n"
+                     "    0\t   255\t   102\twindow [22] (Welcome - other-site - Visual Studio Code)\n"
+                     "    0\t   362\t   119\twindow [24] (app.js - work - Visual Studio Code)\n"
+                     "    0\t   237\t   675\textension-host [22]\n"
+                     "    0\t   210\t    85\t     claude.exe --output-format stream-json\n"
+                     "    0\t     7\t    66\t       conhost.exe 0x4\n"
+                     "    0\t   237\t   676\textension-host [24]\n"
+                     "    0\t   210\t     7\t     claude.exe --output-format stream-json\n"
+                     "    0\t   128\t   229\tfile-watcher [24]\n"
+                     "\nWorkspace Stats: \n|  Window (app.js - work - Visual Studio Code)\n")
+
+    def test_vscode_windows_reads_which_window_runs_each_process(self):
+        owner, titles = ask.vscode_windows(self.VSCODE_STATUS)
+        self.assertEqual(owner, {675: 22, 85: 22, 66: 22, 676: 24, 7: 24})  # the terminal's shell is no window's
+        self.assertEqual(titles, {22: "Welcome - other-site - Visual Studio Code",
+                                  24: "app.js - work - Visual Studio Code"})
+
+    def test_open_in_vscode_sends_the_link_to_the_sessions_own_window(self):
+        self.vscode_set()
+        link = "vscode://anthropic.claude-code/open?session=" + SID + "&prompt=x"
+        status = self.VSCODE_STATUS.encode("utf-8")
+        self.running = [{"sessionId": SID, "kind": "interactive", "status": "idle", "name": "a", "pid": 85}]
+        ask._AGENT_LIST.update(t=0.0)
+        out, runs = self.open_vscode("x", status)  # running: its pid is under window 22's extension host
+        self.assertTrue(out["opened"])
+        self.assertEqual(runs[1:], [["code-fake", "--open-url", link + "&windowId=22"]])  # no folder step
+        other = "abcdef12-0000-4000-8000-000000000000"
+        self.running = [{"sessionId": other, "kind": "interactive", "status": "idle", "name": "b", "pid": 85,
+                         "cwd": str(self.work / "sub")}]
+        ask._AGENT_LIST.update(t=0.0)
+        runs = self.open_vscode("x", status)[1]  # closed: the window running other sessions in its folder
+        self.assertEqual(runs[1:], [["code-fake", "--open-url", link + "&windowId=22"]])
+        self.running = []
+        ask._AGENT_LIST.update(t=0.0)
+        runs = self.open_vscode("x", status)[1]  # nothing running there: the one window titled with the folder
+        self.assertEqual(runs[1:], [["code-fake", "--open-url", link + "&windowId=24"]])
+        runs = self.open_vscode("x", status.replace(b"[24]", b"[2]"))[1]  # VS Code would match 2 against 22
+        self.assertEqual(runs[1:], [["code-fake", str(self.work)], ["code-fake", "--open-url", link]])
 
     def test_open_in_vscode_frees_askwrights_own_background_session(self):
         self.vscode_set()

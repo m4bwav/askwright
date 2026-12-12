@@ -50,7 +50,7 @@ A set is one folder holding `questions.json`. The server writes `answers.json`, 
 | `tabs` | no | Extra tabs of background beside the question: see "Tabs". |
 | `show_if` | no | `{"question": "<id>", "option": ["<option id>", ...]}`: the question joins the line only after that answer. Follow-ups chain (a follow-up can trigger another); when an earlier answer changes, the whole branch under it hides. A hidden question is neither asked nor counted: `status` lists it as `waiting` or `not_applicable`, `read` leaves its stored answer out (`--all` shows it with that state), and the answer comes back if the trigger is switched back. A loop is a lint error (`show-if-loop`). |
 | `status` | no | `open` (default), `closed`, `superseded` (needs `superseded_by`) or `withdrawn` (needs `reason`). Only open questions are on the page. |
-| `rev` | no | Starts at 1. Raise it when you change a question that may already be answered; answers to an older rev are reported as `stale`. `ask.py add --replace` does it for you. |
+| `rev` | no | Starts at 1. Raise it when you change a question that may already be answered: an answer to an older rev is `stale`, the question counts as not answered, and the page asks it again with the earlier answer shown read-only, never filled in. `ask.py add --replace` does it for you and keeps the replaced version's option labels in `prev` (askwright writes `prev`; leave it alone). |
 | `supersedes` | no | `"<old id>"` (or `"<old id>@<rev>"`). `ask.py add` marks the old question superseded. |
 
 ### Media items
@@ -266,12 +266,13 @@ in `~/.askwright/templates/`, more folders in `ASKWRIGHT_TEMPLATE_PATH`. Shape: 
 
 ## What comes back
 
-`ask.py read <set>` prints, per answered question: `state` (`answered`, `unsure`, `note_only`), `choice` and
+`ask.py read <set>` prints, per answered question: `state` (`answered`, `unsure`, `note_only`, or `stale` for an
+answer to an older `rev`, which answers nothing now), `choice` and
 `label` (or `choices`, `order`, `text`), `side` for compare takes, `note`, `attachments` (absolute paths),
 `timecodes` (`[{"t": 6.4}]`, seconds into the first video), `matched_guess`, `guess_revealed_before_pick`,
 `q_rev`, `current_rev`, `stale` and the answer `rev`. `--since <rev>` returns only newer answers; `--all` adds the
 unanswered ones, with state `unanswered`. `ask.py status <set>` lists `answered`, `unsure`, `note_only`, `unanswered`, `waiting` (behind a
-`show_if`), `not_applicable`, `stale`, and `done` / `paused` from the page's finish buttons.
+`show_if`), `not_applicable`, `stale` (in no other list), and `done` / `paused` from the page's finish buttons.
 
 ## Continue with agent
 

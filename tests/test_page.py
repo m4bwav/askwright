@@ -450,6 +450,8 @@ class DashboardPageTests(PageCase):
         p.locator("td.action button").first.click()
         p.wait_for_selector("#toast:not([hidden])")
         self.assertIn("Copied the continue prompt", p.locator("#toast").inner_text())
+        self.assertIn("0 not answered, 0 stale (answered before the question changed: not answered, each needs a new answer).",
+                      p.evaluate("() => navigator.clipboard.readText()"))
         self.assertEqual(self.errors, [])
 
     def test_next_five_preview_stays_expanded_after_refresh(self):
@@ -1052,6 +1054,91 @@ class FixturePageTests(PageCase):
         self.assertIn("Music under the intro", txt)
         self.assertNotIn("The arrow shot,", txt)
         self.assertEqual(self.qid(), "music")
+
+    def stale_arrow(self):
+        """The fixture's arrow question is at rev 2: an answer given to rev 1 answered its earlier version."""
+        ask.write_json_atomic(self.dir / "answers.json", {"askwright": 1, "rev": 2, "answers": {
+            "arrow": {"choice": "t5", "note": "the second take reads better", "q_rev": 1, "rev": 1, "state": "answered"},
+            "music": {"choice": "tone", "q_rev": 1, "rev": 2, "state": "answered"}}})
+
+    def test_answer_to_an_earlier_version_needs_a_new_answer(self):
+        self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.url.rstrip("/"))
+        self.stale_arrow()
+        for scheme in ("light", "dark"):
+            self.page.emulate_media(color_scheme=scheme)
+            p = self.open()
+            self.assertEqual(self.qid(), "arrow")  # back in the line, first
+            self.axe(scheme + " earlier answer")
+        self.assertEqual(p.locator("#ans input:checked").count(), 0)  # nothing of the earlier answer is filled in
+        self.assertEqual(p.locator("#note").input_value(), "")
+        box = p.locator(".earlier").inner_text()
+        self.assertIn("YOUR ANSWER TO THE EARLIER VERSION OF THIS QUESTION", box.upper())
+        self.assertIn("You answered: Take 5", box)
+        self.assertIn("Your note: the second take reads better", box)
+        self.assertEqual(p.locator("#progress .counts").get_attribute("aria-label"), "1 answered, 6 left")
+        p.keyboard.press("o")
+        self.assertEqual(p.locator(".tasks li:has(a:text-is('The arrow shot')) .tag").inner_text(), "Changed, needs a new answer")
+        p.click("#btn-next")
+        p.wait_for_selector("h1:has-text('Check your answers')")
+        self.assertIn("1 changed since you answered", p.locator("main > p").first.inner_text())
+        self.assertIn("1 question changed after you answered it and needs a new answer: The arrow shot.",
+                      p.locator("#stale-line").inner_text())
+        self.assertNotIn("primary", p.get_attribute("#all-done", "class"))  # not offered as complete
+        self.axe("finish with a changed question")
+        p.click("#finish-copy")
+        p.wait_for_selector("#toast:not([hidden])")
+        self.assertIn("1 answered, 0 not sure, 0 note only, 5 not answered, 1 stale (answered before the question changed: "
+                      "not answered, each needs a new answer).", p.evaluate("() => navigator.clipboard.readText()"))
+        p.click("#answer-stale")
+        self.assertEqual(self.qid(), "arrow")
+        p.keyboard.press("1")
+        self.wait_saved()
+        new = self.answers()["arrow"]
+        self.assertEqual((new["choice"], new["q_rev"], new["note"]), ("t2", 2, ""))  # the new answer starts empty
+        self.assertTrue(p.locator(".earlier").is_visible())  # still there to read while answering
+        p.keyboard.press("o")
+        p.click("#btn-next")
+        p.wait_for_selector("h1:has-text('Check your answers')")
+        self.assertEqual(p.locator("#stale-line").count(), 0)
+        self.assertIn("primary", p.get_attribute("#all-done", "class"))
+        self.assertEqual(ask.summarize(self.dir)["stale"], [])
+        self.assertEqual(self.errors, [])
+
+    def test_welcome_back_says_a_question_changed(self):
+        self.stale_arrow()
+        self.open()
+        for _ in range(50):  # the first visit is recorded before the page is opened again
+            if any(e.get("type") == "visit" for e in ask.load_events(self.dir)):
+                break
+            time.sleep(0.1)
+        p = self.open()
+        p.wait_for_selector("#notice:not([hidden])")
+        txt = p.locator("#notice").inner_text()
+        self.assertIn("6 left: The arrow shot,", txt)
+        self.assertIn("1 of them changed after you answered it and needs a new answer.", txt)
+
+    def test_question_replaced_while_open_asks_again(self):
+        p = self.open()
+        p.keyboard.press("1")
+        self.wait_saved()
+        _, data = ask.load_set(self.dir)
+        q = json.loads(json.dumps(next(x for x in data["questions"] if x["id"] == "arrow")))
+        q["options"][0]["label"] = "The regraded take"
+        f = Path(tempfile.mkdtemp(prefix="askw-add-")) / "arrow.json"
+        f.write_text(json.dumps(q), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(ask.__file__), "add", str(self.dir), str(f), "--replace", "--no-probe"],
+                           capture_output=True, text=True, timeout=60)
+        shutil.rmtree(f.parent, ignore_errors=True)
+        self.assertTrue(json.loads(r.stdout)["ok"], r.stdout + r.stderr)
+        p.evaluate("() => window.dispatchEvent(new Event('focus'))")
+        p.wait_for_selector("#notice:has-text('1 question you answered was changed and needs a new answer')", timeout=25000)
+        self.assertEqual(self.qid(), "arrow")
+        self.assertEqual(p.locator("#ans input:checked").count(), 0)
+        self.assertFalse(p.locator("#ans input").first.is_disabled())  # open to answer, not read-only
+        box = p.locator(".earlier").inner_text()
+        self.assertIn("You answered: Take 2", box)  # by the label it had when it was picked
+        self.assertNotIn("regraded", box)
+        self.assertEqual(self.errors, [])
 
     def test_one_pager_and_rank_and_text(self):
         p = self.open()

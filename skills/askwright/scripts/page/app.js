@@ -7,13 +7,15 @@
   const BASE = (location.pathname.match(/^[/]s[/][0-9a-f]+/) || [""])[0];  // "/s/<key>" on the shared server
   const $ = (sel, el = document) => el.querySelector(sel);
   const main = $("#main");
-  const STATE_TEXT = { unanswered: "Not answered", answered: "Answered", unsure: "Not sure", note_only: "Note only, needs a choice" };
+  const STATE_TEXT = { unanswered: "Not answered", answered: "Answered", unsure: "Not sure", note_only: "Note only, needs a choice",
+    stale: "Changed, needs a new answer" };
   const S = {
     set: null, questions: [], answers: {}, view: "question", current: null, history: [],
     showAnswered: false, editing: {}, dirty: new Set(), timers: {}, sig: "", leftPrompt: null,
     lookTimes: [], lookIdx: -1, keyInputs: [], tcOffer: null, firstLoad: true, serverTime: null,
     mediaIndex: {}, backgroundOpen: {}, tabOpen: {}, tabOff: false, refs: [], tabs: [],
     study: false, studyInfo: null, review: null, studySig: "", missedOnly: false,
+    earlier: {}, stale: new Set(),
   };
   // Study (quiz) mode: the server holds the answer key and sends it only in `review`, after the attempt is submitted.
   const submitted = () => S.study && !!(S.studyInfo && S.studyInfo.submitted);
@@ -70,6 +72,14 @@
   const pxCount = (px) => Object.values(px || {}).reduce((n, v) => n + v.length, 0);
   const st = (q) => stateOf(q, S.answers[q.id]);
   const done = (q) => ["answered", "unsure"].includes(st(q));
+  // A stored answer given to an older version (rev) of its question (mirrors ask.py is_stale) is not an answer to
+  // this one. load() moves it out of S.answers into S.earlier, where it is only shown, so the question is not
+  // answered and nothing of it is filled in; S.stale holds those questions until a new answer is saved.
+  const holds = (a) => !!(a.choice || (a.choices || []).length || (a.order || []).length || pxCount(a.pixels) || a.edited ||
+    (a.attachments || []).length || (a.text || "").trim() || (a.note || "").trim());
+  const isStale = (q, a) => a.q_rev != null && a.q_rev !== (q.rev || 1) && holds(a);
+  const state = (q) => (S.stale.has(q.id) ? "stale" : st(q));
+  const staleLeft = () => shown().filter((q) => S.stale.has(q.id));
   // Follow-ups chain: a hidden or waiting trigger hides everything under it; stored answers stay for a switch back.
   function vis(q, seen) {
     const si = q.show_if;
@@ -132,8 +142,8 @@
   }
   function answerText(q) {
     const a = S.answers[q.id] || {};
-    const s = st(q);
-    if (s === "unanswered") return "Not answered";
+    const s = state(q);
+    if (s === "unanswered" || s === "stale") return STATE_TEXT[s];
     if (s === "unsure") return "Not sure, ask me later";
     let t = "";
     if (SKIPS.includes(a.choice)) t = optLabel(q, a.choice); else
@@ -149,6 +159,29 @@
     if ((a.attachments || []).length) t += " · " + a.attachments.length + " image(s)";
     return t;
   }
+  // What the person picked in the earlier version, by the labels that version had (ask.py keeps them in q.prev).
+  function earlierPick(q, e) {
+    const old = (q.prev && q.prev.rev === e.q_rev && q.prev.labels) || {};
+    const name = (id) => (!EXTRA_IDS.includes(id) && old[id]) || optLabel(q, id);
+    const parts = [];
+    if ((e.choices || []).length) parts.push(e.choices.map(name).join(", "));
+    else if ((e.order || []).length) parts.push(e.order.map((c, i) => i + 1 + ". " + name(c)).join("  "));
+    else if (e.choice) parts.push(name(e.choice));
+    if ((e.text || "").trim()) parts.push('"' + e.text.trim() + '"');
+    if (pxCount(e.pixels)) parts.push("marked pixels");
+    if (e.edited) parts.push("an edited image");
+    if ((e.attachments || []).length) parts.push(e.attachments.length + " image(s)");
+    return parts.length ? "You answered: " + parts.join(" · ") : "You wrote a note without a choice.";
+  }
+  function earlierBox(q) {
+    const e = S.earlier[q.id];
+    if (!e) return null;
+    return h("section", { class: "earlier", "aria-labelledby": "earlier-h" },
+      h("h2", { id: "earlier-h", text: "Your answer to the earlier version of this question" }),
+      h("p", { class: "earlier-pick", text: earlierPick(q, e) }),
+      (e.note || "").trim() ? h("p", { class: "earlier-note", text: "Your note: " + e.note.trim() }) : null,
+      h("p", { class: "hint", text: "The question changed after you answered it, so it needs a new answer. Your earlier answer is shown here only: nothing of it is filled in below." }));
+  }
 
   // ------------------------------------------------------------ loading and polling
   async function load() {
@@ -160,7 +193,15 @@
     S.set = d.set;
     S.serverTime = Date.parse(d.server_time);
     S.questions = d.questions;
-    for (const [qid, a] of Object.entries(d.answers || {})) if (!S.dirty.has(qid)) S.answers[qid] = a;
+    let turned = 0;  // answers that became stale since the last load: their questions were changed
+    for (const [qid, a] of Object.entries(d.answers || {})) {
+      if (S.dirty.has(qid)) continue;
+      const q = byId(qid);
+      if (q && isStale(q, a)) {
+        if (!S.stale.has(qid)) { turned++; S.editing[qid] = true; }
+        S.earlier[qid] = a; S.stale.add(qid); delete S.answers[qid];
+      } else { S.answers[qid] = a; S.stale.delete(qid); }
+    }
     S.study = d.mode === "study";
     S.studyInfo = d.study || null;
     S.review = d.review || null;
@@ -220,6 +261,7 @@
       const parts = [];
       if (added) parts.push(added + (added === 1 ? " question was" : " questions were") + " added");
       if (closed) parts.push(closed + (closed === 1 ? " question was" : " questions were") + " closed");
+      if (turned) parts.push(turned + (turned === 1 ? " question you answered was changed and needs" : " questions you answered were changed and need") + " a new answer");
       showNotice((parts.join(" and ") || "The questions were updated") + " while you were here.");
       // A background tab also gets a desktop notice, if the person turned them on.
       if (added) askNotify.send(added + (added === 1 ? " new question" : " new questions") + " in " + (S.set.title || "your questions"),
@@ -251,6 +293,8 @@
     t += left.length
       ? " " + left.length + " left: " + names + "."
       : " Every question is answered; check them below.";
+    const stale = staleLeft().length;
+    if (stale) t += " " + stale + (stale === 1 ? " of them changed after you answered it and needs" : " of them changed after you answered them and need") + " a new answer.";
     showNotice(t, "info");
   }
 
@@ -287,6 +331,7 @@
     const sent = JSON.stringify(body(qid));
     try {
       const d = await api("/api/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: sent });
+      S.stale.delete(qid);  // the server now holds an answer to this version; the earlier one stays on screen
       if (JSON.stringify(body(qid)) === sent) {
         S.dirty.delete(qid);
         S.answers[qid] = Object.assign(S.answers[qid] || {}, { state: d.answer.state, rev: d.answer.rev });
@@ -430,10 +475,11 @@
 
   // ------------------------------------------------------------ continue prompt
   function statusLine() {
-    const counts = { answered: 0, unsure: 0, note_only: 0, unanswered: 0 };
-    shown().forEach((q) => counts[st(q)]++);
+    const counts = { answered: 0, unsure: 0, note_only: 0, unanswered: 0, stale: 0 };
+    shown().forEach((q) => counts[state(q)]++);
     const parts = [counts.answered + " answered", counts.unsure + " not sure", counts.note_only + " note only",
-      counts.unanswered + " not answered"];
+      counts.unanswered + " not answered",
+      counts.stale + " stale (answered before the question changed: not answered, each needs a new answer)"];
     return "Status when copied (" + new Date().toLocaleString() + "): " + parts.join(", ") + ".";
   }
   async function copyText(text) {
@@ -949,6 +995,8 @@
       S.lookTimes.sort((x, y) => x - y);
     }
     if ((q.media || []).length && q.kind !== "pixels") art.append(questionMedia(q));
+    const earlier = earlierBox(q);
+    if (earlier) art.append(earlier);
     if (!editing) {
       art.append(h("div", { class: "readonly" }, h("span", { text: "You answered: " + answerText(q) }),
         h("button", { type: "button", class: "btn small", text: "Change", onclick: () => { S.editing[q.id] = true; render(false); $("#ans input, #ans textarea, #ans button", main)?.focus(); } })));
@@ -1777,8 +1825,8 @@
         if (vis(t) !== "shown") return null;  // deeper follow-ups stay out of the list until their trigger shows
         return h("li", null, h("span", { text: q.title }), h("span", { class: "tag", text: "Shows if you pick " + [].concat(q.show_if.option).map((o) => optLabel(t, o)).join(" or ") + " in " + t.title }));
       }
-      const s = st(q);
-      return h("li", null, h("a", { href: "#", onclick: (e) => { e.preventDefault(); leave(() => goTo(q.id)); }, text: q.title }), h("span", { class: "tag " + s, text: STATE_TEXT[s] }));
+      const s = state(q);
+      return h("li", null, h("a", { href: "#", onclick: (e) => { e.preventDefault(); leave(() => goTo(q.id)); }, text: q.title }), h("span", { class: "tag " + (s === "stale" ? "warn" : s), text: STATE_TEXT[s] }));
     });
     main.replaceChildren(h("h1", { tabindex: "-1", text: "All questions" }),
       h("p", { text: "Pick any question to go to it. Answered questions open read-only until you press Change." }),
@@ -1787,12 +1835,14 @@
   }
   function renderFinish() {
     const list = shown();
-    const counts = { answered: 0, unsure: 0, note_only: 0, unanswered: 0 };
-    list.forEach((q) => counts[st(q)]++);
+    const counts = { answered: 0, unsure: 0, note_only: 0, unanswered: 0, stale: 0 };
+    list.forEach((q) => counts[state(q)]++);
     const lead = [counts.answered + " answered"];
     if (counts.unsure) lead.push(counts.unsure + " not sure");
     if (counts.note_only) lead.push(counts.note_only + " with a note but no choice");
     if (counts.unanswered) lead.push(counts.unanswered + " not answered");
+    if (counts.stale) lead.push(counts.stale + " changed since you answered");
+    const stale = list.filter((q) => S.stale.has(q.id));
     const msg = h("p", { class: "done-msg", role: "status" });
     if (S.study) return renderStudyFinish(list, counts, msg);
     const vscode = h("button", { type: "button", class: "btn", id: "open-vscode", hidden: true, text: "Open in VS Code",
@@ -1828,21 +1878,25 @@
     };
     main.replaceChildren(...kept(h("h1", { tabindex: "-1", text: "Check your answers" }),
       h("p", { text: lead.join(", ") + "." }),
+      stale.length ? h("div", { class: "notice-line stale-line", id: "stale-line" },
+        h("span", { text: (stale.length === 1 ? "1 question changed after you answered it and needs a new answer: "
+          : stale.length + " questions changed after you answered them and need a new answer: ") + stale.map((q) => q.title).join(", ") + "." }),
+        h("button", { type: "button", class: "btn small primary", id: "answer-stale", text: stale.length === 1 ? "Answer it" : "Answer them", onclick: () => goTo(stale[0].id) })) : null,
       h("dl", { class: "check" }, list.map((q) => h("div", null, h("dt", { text: q.title }), h("dd", { text: answerText(q) }),
         h("dd", null, h("a", { href: "#", onclick: (e) => { e.preventDefault(); goTo(q.id); }, text: done(q) ? "Change" : "Answer", "aria-label": (done(q) ? "Change " : "Answer ") + q.title }))))),
-      counts.unanswered + counts.note_only
+      counts.unanswered + counts.note_only + counts.stale
         ? h("p", { class: "hint", text: "Questions without a choice reach the agent as not answered; it will not guess for you." })
         : null,
       agent.row,
       h("div", { class: "finish-actions" },
         h("button", { type: "button", class: "btn", text: "I'm done for now", onclick: finish("pause") }),
-        h("button", { type: "button", class: "btn primary", text: "All done", onclick: finish("done") })),
+        h("button", { type: "button", class: "btn" + (stale.length ? "" : " primary"), id: "all-done", text: "All done", onclick: finish("done") })),
       msg,
       h("div", { class: "continue-box" },
         h("h2", { text: "Hand the answers back" }),
         h("p", { text: "Copy a prompt that tells your agent to read these answers, act on them and carry on with the work the questions were for. Paste it into the agent's chat." }),
         h("div", { class: "finish-actions" },
-          h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt }),
+          h("button", { type: "button", class: "btn" + (counts.unanswered + counts.note_only + counts.unsure + counts.stale ? "" : " primary"), id: "finish-copy", text: "Copy prompt to continue", onclick: copyPrompt }),
           vscode, desktop, terminal)),
       S.github ? ghBox() : null));
   }
@@ -1902,7 +1956,7 @@
       h("p", { text: counts.answered + " of " + list.length + " answered." }),
       h("dl", { class: "check" }, list.map((q) => h("div", null, h("dt", { text: q.title }), h("dd", { text: answerText(q) }),
         h("dd", null, h("a", { href: "#", onclick: (e) => { e.preventDefault(); goTo(q.id); }, text: done(q) ? "Change" : "Answer", "aria-label": (done(q) ? "Change " : "Answer ") + q.title }))))),
-      counts.unanswered + counts.note_only
+      counts.unanswered + counts.note_only + counts.stale
         ? h("p", { class: "hint", text: "Questions you leave blank count as not right. You can still go back and answer them." })
         : null,
       h("p", { class: "hint", text: "After you submit you see your score and why each answer is right or wrong. You cannot change answers after that, but you can try the quiz again." }),

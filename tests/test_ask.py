@@ -835,6 +835,7 @@ class DashboardTests(ServerCase):
             "cuts": {"choice": "unsure"}}})
         row = self.api("/api/sessions")[1]["sessions"][0]
         self.assertEqual((row["note_only"], row["unsure"], row["stale"]), (1, 1, 1))
+        self.assertEqual(row["answered"], 0)  # the stale answer is to an older version: not an answered question
         self.assertEqual(row["pending"], initial["pending"])  # stale answers still need attention
         for q in self.s.data["questions"]:
             q["status"] = "closed"
@@ -1535,6 +1536,24 @@ class StateTests(unittest.TestCase):
         self.assertEqual(st["stale"], ["arrow"])  # answered rev 1, question is now rev 2
         self.assertFalse(st["done"])
 
+    def test_stale_answer_is_not_answered(self):
+        """An answer given to an older version of its question sits in `stale` and in no other list, and `read`
+        gives it the state stale: the person has not answered the question as it stands now."""
+        self.put({"arrow": {"choice": "t5", "q_rev": 1, "rev": 1, "note": "the second take"},
+                  "music": {"choice": "unsure", "q_rev": 0, "rev": 2},
+                  "cuts": {"note": " ", "q_rev": 0, "rev": 3}})
+        st = ask.summarize(self.s.dir)
+        self.assertEqual(st["stale"], ["arrow", "music"])
+        self.assertEqual((st["answered"], st["unsure"], st["note_only"]), ([], [], []))
+        self.assertIn("cuts", st["unanswered"])  # an empty old answer: nothing earlier to show
+        self.assertEqual(st["open"], 7)  # stale questions are still open questions on the page
+        by = {a["qid"]: a for a in ask.read_answers(self.s.dir)["answers"]}
+        self.assertEqual((by["arrow"]["state"], by["arrow"]["stale"]), ("stale", True))
+        self.assertIsNone(by["arrow"]["matched_guess"])  # t5 is the guess, but for the question as it is now
+        self.assertEqual(by["arrow"]["note"], "the second take")  # the earlier answer stays readable
+        self.put({"arrow": {"choice": "redo", "q_rev": 1, "rev": 1}})  # a stale trigger opens no follow-up
+        self.assertIn("redo-how", ask.summarize(self.s.dir)["waiting"])
+
     def test_show_if_waiting_then_open(self):
         st = ask.summarize(self.s.dir)
         self.assertIn("redo-how", st["waiting"])
@@ -1652,6 +1671,32 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual((self.s.dir / "questions.json").read_text(encoding="utf-8"), before)
 
+    def test_replace_makes_the_answer_stale_and_keeps_its_labels(self):
+        """add --replace on an answered question: status and read report the answer stale, not answered, and read
+        names the pick by the label it had in the version that was answered."""
+        ask.write_json_atomic(self.s.dir / "answers.json", {"askwright": 1, "rev": 1, "answers": {
+            "music": {"choice": "tone", "q_rev": 1, "rev": 1, "note": "the low one"}}})
+        was = self.s.q("music")["options"][0]["label"]
+        files = {}
+        for qid in ("music", "pace"):
+            new = copy.deepcopy(self.s.q(qid))
+            new["options"][0]["label"] = "A new first option"
+            new["prev"] = {"rev": 9, "labels": {"tone": "made up"}}  # askwright writes prev, never the agent's file
+            files[qid] = self.s.tmp / (qid + ".json")
+            files[qid].write_text(json.dumps(new), encoding="utf-8")
+        for rev in (2, 3):  # replaced twice: the labels of the answered version are the ones kept
+            code, d = run_cli("add", self.s.dir, files["music"], "--replace", "--no-probe")
+            self.assertEqual(code, 0, d)
+            q = next(q for q in ask.load_set(self.s.dir)[1]["questions"] if q["id"] == "music")
+            self.assertEqual((q["rev"], q["prev"]), (rev, {"rev": 1, "labels": dict(q["prev"]["labels"], tone=was)}))
+        code, d = run_cli("add", self.s.dir, files["pace"], "--replace", "--no-probe")
+        self.assertEqual(code, 0, d)  # never answered: no earlier version to keep
+        self.assertNotIn("prev", next(q for q in ask.load_set(self.s.dir)[1]["questions"] if q["id"] == "pace"))
+        st = run_cli("status", self.s.dir)[1]
+        self.assertEqual((st["stale"], st["answered"]), (["music"], []))
+        r = next(a for a in run_cli("read", self.s.dir)[1]["answers"] if a["qid"] == "music")
+        self.assertEqual((r["state"], r["stale"], r["label"], r["matched_guess"]), ("stale", True, was, None))
+
     def test_inline(self):
         code, d = run_cli("inline", self.s.dir)
         self.assertFalse(d["eligible"])  # media and more than 4 questions
@@ -1664,6 +1709,10 @@ class CliTests(unittest.TestCase):
         aq = d["ask_user_question"]["questions"][0]
         self.assertTrue(aq["multiSelect"])
         self.assertLessEqual(len(aq["header"]), 12)
+        for q_rev, eligible in ((0, True), (1, False)):  # an answer to an older version leaves the question to ask
+            ask.write_json_atomic(self.s.dir / "answers.json", {"askwright": 1, "rev": 1, "answers": {
+                "cuts": {"choices": ["s3"], "q_rev": q_rev, "rev": 1}}})
+            self.assertEqual(run_cli("inline", self.s.dir)[1]["eligible"], eligible)
 
     def test_new(self):
         nd = self.s.tmp / "ask" / "fresh"
@@ -2194,6 +2243,7 @@ class ProjectAndListenTests(unittest.TestCase):
             self.assertIn('read "%s"' % d, text)
             self.assertIn("matched_guess", text)
             self.assertIn("close", text)
+            self.assertIn("A stale answer was given to an older version of its question: it does not answer", text)
             data["continue_prompt"] = "  My own prompt.  "
             self.assertEqual(ask.continue_prompt(d, data), "My own prompt.")
         finally:

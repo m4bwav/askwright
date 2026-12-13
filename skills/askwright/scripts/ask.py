@@ -605,7 +605,8 @@ def continue_prompt(d, data):
             f'2. Evaluate each answer against the question and your guess (matched_guess, '
             f'guess_revealed_before_pick); where the pick differs from the guess, say what that tells you. '
             f'A note without a pick (note_only) is not a choice; "not sure" and unanswered questions stay open: '
-            f'never fill them with the guess. A stale answer was given to an older version of its question.\n'
+            f'never fill them with the guess. A stale answer was given to an older version of its question: it does not '
+            f'answer the current one, so that question stays open until the person answers it again.\n'
             f'3. Report in one or two lines, then act on the answered questions and close each one you acted on: '
             f'{py} "{me}" close "{d}" <qid>.\n'
             f'4. If new questions come up, add them to the set ({py} "{me}" add "{d}" <file>) instead of guessing.\n'
@@ -1574,6 +1575,15 @@ def answer_state(q, a):
     return "unanswered"
 
 
+def is_stale(q, a):
+    """True when a holds something the person gave to an older version (rev) of q. It is their answer to that
+    version, not to this one: the question counts as not answered until they answer it again."""
+    if not a or a.get("q_rev") is None or a.get("q_rev") == q.get("rev", 1):
+        return False
+    return (any(a.get(k) for k in ("choice", "choices", "order", "pixels", "edited", "attachments"))
+            or any(str(a.get(k) or "").strip() for k in ("text", "note")))
+
+
 def visibility(q, by_id, answers, _seen=None):
     """'shown', 'waiting' (its show_if trigger is not answered yet) or 'not_applicable'.
 
@@ -1592,7 +1602,7 @@ def visibility(q, by_id, answers, _seen=None):
     if up != "shown":
         return up
     a = answers.get(si.get("question"))
-    if answer_state(trig, a) != "answered":
+    if answer_state(trig, a) != "answered" or is_stale(trig, a):
         return "waiting"
     picked = a.get("choices") or [a.get("choice")]
     return "shown" if set(picked) & set(want) else "not_applicable"
@@ -1643,15 +1653,13 @@ def summarize(d, check_server=True):
             out[vis].append(qid)
             continue
         a = answers.get(qid)
-        out[answer_state(q, a)].append(qid)
-        if a and a.get("q_rev") is not None and a.get("q_rev") != q.get("rev", 1):
-            out["stale"].append(qid)
+        out["stale" if is_stale(q, a) else answer_state(q, a)].append(qid)  # stale: in no other list
     marks = [e for e in load_events(d) if e.get("type") in ("done", "pause", "added", "submit", "retake")]
     last = marks[-1] if marks else None
     info = server_info(d) if check_server else None
     if info:
         info.pop("token", None)
-    shown = sum(len(out[k]) for k in ("answered", "unsure", "note_only", "held", "unanswered"))
+    shown = sum(len(out[k]) for k in ("answered", "unsure", "note_only", "held", "unanswered", "stale"))
     st = dict(ok=True, set=data.get("id"), title=data.get("title"), open=shown, rev=ans.get("rev", 0),
               done=bool(last and last["type"] in ("done", "submit")), paused=bool(last and last["type"] == "pause"),
               last_mark=last, server=info, **out)
@@ -1663,7 +1671,9 @@ def summarize(d, check_server=True):
     return st
 
 
-def label_of(q, oid):
+def label_of(q, oid, a=None):
+    """The option's label. Given a stale answer, the label it had in the version that answer was given to, which
+    add --replace keeps in the question's `prev`."""
     if oid == "unsure":
         return "Not sure, ask me later"
     if oid == "other":
@@ -1672,6 +1682,9 @@ def label_of(q, oid):
         return "Question irrelevant or obsolete"
     if oid == "decline":
         return "Won't answer"
+    prev = q.get("prev") if a and isinstance(q.get("prev"), dict) else None
+    if prev and prev.get("rev") == a.get("q_rev") and (prev.get("labels") or {}).get(oid):
+        return prev["labels"][oid]
     for o in q.get("options") or []:
         if o.get("id") == oid:
             return o.get("label")
@@ -1715,7 +1728,8 @@ def read_answers(d, since=None, include_all=False, attempt=None, full=False):
     for q in qs:
         qid = q.get("id")
         a = ans["answers"].get(qid) or {}
-        state = answer_state(q, a)
+        stale = is_stale(q, a)
+        state = "stale" if stale else answer_state(q, a)  # stale: what follows answered an older version
         vis = visibility(q, by_id, ans["answers"])
         if vis != "shown":  # a follow-up whose trigger answer changed: its old answer no longer counts
             if include_all:
@@ -1730,7 +1744,7 @@ def read_answers(d, since=None, include_all=False, attempt=None, full=False):
              "status": q.get("status", "open"), "state": state}
         if a.get("source") == "remote":
             r["answered_by"], r["source"] = a.get("answered_by"), "remote"
-        if state == "held":  # nothing the person wrote or picked reaches the session until the owner releases it
+        if a.get("held"):  # nothing the person wrote or picked reaches the session until the owner releases it
             r.update(held_reasons=a.get("held"), rev=a.get("rev"), updated=a.get("updated"))
             out.append(r)
             continue
@@ -1739,11 +1753,11 @@ def read_answers(d, since=None, include_all=False, attempt=None, full=False):
         matched = None
         if kind == "multi":
             r["choices"] = a.get("choices") or []
-            r["labels"] = [label_of(q, c) for c in r["choices"]]
+            r["labels"] = [label_of(q, c, a) for c in r["choices"]]
             matched = set(r["choices"]) == set(g.get("options") or [])
         elif kind == "rank":
             r["order"] = a.get("order") or []
-            r["labels"] = [label_of(q, c) for c in r["order"]]
+            r["labels"] = [label_of(q, c, a) for c in r["order"]]
             matched = r["order"] == g.get("order")
         elif kind == "text":
             r["text"] = a.get("text", "")
@@ -1757,7 +1771,7 @@ def read_answers(d, since=None, include_all=False, attempt=None, full=False):
             r["edited"] = str(d / a["edited"]) if a.get("edited") else None
         if a.get("choice"):
             r["choice"] = a["choice"]
-            r["label"] = label_of(q, a["choice"])
+            r["label"] = label_of(q, a["choice"], a)
             if kind not in ("multi", "rank", "text", "pixels", "paint"):
                 matched = a["choice"] == g.get("option")
             sides = q.get("sides") or {}
@@ -1773,7 +1787,7 @@ def read_answers(d, since=None, include_all=False, attempt=None, full=False):
         r["timecodes"] = a.get("timecodes") or []
         r["q_rev"] = a.get("q_rev")
         r["current_rev"] = q.get("rev", 1)
-        r["stale"] = a.get("q_rev") is not None and a.get("q_rev") != q.get("rev", 1)
+        r["stale"] = stale
         r["rev"] = a.get("rev")
         r["updated"] = a.get("updated")
         out.append(r)
@@ -4679,18 +4693,29 @@ def cmd_add(a):
     new = new if isinstance(new, list) else [new]
     qs = data.setdefault("questions", [])
     by_id = {q.get("id"): q for q in qs if isinstance(q, dict)}
+    answers = load_answers(d)["answers"]
     added = []
     for q in new:
         if not isinstance(q, dict):
             return emit({"ok": False, "error": "each question must be an object"})
         qid = q.get("id")
         q.pop("created", None)
+        q.pop("prev", None)
         stamp(q, created=by_id[qid].get("created") if qid in by_id else None)
         if qid in by_id:
             if not a.replace:
                 return emit({"ok": False, "error": f"question {qid} exists; pass --replace to bump its rev"})
-            q["rev"] = by_id[qid].get("rev", 1) + 1
-            qs[qs.index(by_id[qid])] = q
+            old = by_id[qid]
+            q["rev"] = old.get("rev", 1) + 1
+            # The page shows a stale answer as the answer to the version it was given to, so keep that version's
+            # option labels: the replacement may rename or drop them.
+            given = (answers.get(qid) or {}).get("q_rev")
+            if given is not None and given == old.get("rev", 1):
+                q["prev"] = {"rev": given, "labels": {o.get("id"): o.get("label") for o in old.get("options") or []
+                                                      if isinstance(o, dict)}}
+            elif given is not None and isinstance(old.get("prev"), dict) and old["prev"].get("rev") == given:
+                q["prev"] = old["prev"]
+            qs[qs.index(old)] = q
         else:
             qs.append(q)
         by_id[qid] = q
@@ -4712,8 +4737,8 @@ def cmd_inline(a):
     qs = [q for q in data.get("questions") or [] if isinstance(q, dict) and q.get("status", "open") == "open"]
     answers = load_answers(d)["answers"]
     by_id = {q.get("id"): q for q in qs}
-    qs = [q for q in qs if visibility(q, by_id, answers) == "shown" and answer_state(q, answers.get(q["id"])) in
-          ("unanswered", "note_only")]
+    qs = [q for q in qs if visibility(q, by_id, answers) == "shown" and (
+        is_stale(q, answers.get(q["id"])) or answer_state(q, answers.get(q["id"])) in ("unanswered", "note_only"))]
     why_not = None
     if is_study(data):
         why_not = "a study set is a quiz; serve the page so it can score and show the review"

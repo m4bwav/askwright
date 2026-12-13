@@ -344,6 +344,13 @@ textarea {
 .score-big { font-size: 1.25rem; margin: 0 0 .5rem; }
 .score-big strong { font-size: 2.4rem; line-height: 1.1; margin-right: .25rem; }
 .notice-line { background: var(--warn-bg); color: var(--warn-fg); padding: .5rem .85rem; border-radius: 8px; }
+/* A question changed after it was answered: the earlier answer is shown, never filled in. */
+.stale-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 1rem 0; }
+.earlier { margin: 1rem 0; padding: .65rem .9rem; background: var(--warn-bg); color: var(--warn-fg); border-radius: .5rem; }
+.earlier h2 { margin-top: 0; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+.earlier p { margin: .35rem 0 0; overflow-wrap: anywhere; }
+.earlier .earlier-note { white-space: pre-wrap; }
+.earlier .hint { color: inherit; }
 .topics { border-collapse: collapse; width: 100%; max-width: 32rem; margin: .5rem 0 1rem; }
 .topics th, .topics td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .topics thead th { color: var(--muted); font-weight: 600; font-size: .95rem; }

@@ -446,7 +446,8 @@ function nextLine(path) {
 
 async function copyPrompt(row) {
   const counts = `Status when copied (${new Date().toLocaleString()}): ${row.answered} answered, ${row.unsure} not sure, ` +
-    `${row.note_only} note only, ${Math.max(0, row.pending - row.unsure - row.note_only)} not answered or changed.`;
+    `${row.note_only} note only, ${Math.max(0, row.pending - row.unsure - row.note_only - (row.stale || 0))} not answered, ` +
+    `${row.stale || 0} stale (answered before the question changed: not answered, each needs a new answer).`;
   const ok = await copyText(`${row.continue_prompt || ""}
 ${counts}${nextLine(row.next_prompt)}`);
   const status = document.querySelector("#action-status");

@@ -709,7 +709,35 @@
     }
     if (primary) el.dataset.primary = "1";
     const capt = m.caption || (m.type !== "image" && m.label);
-    return h("figure", null, el, capt ? h("figcaption", { text: capt }) : null);
+    const fig = h("figure", null, el, capt ? h("figcaption", { text: capt }) : null);
+    if (m.type === "image") {
+      fig.classList.add("zoomable");
+      fig.append(h("button", { type: "button", class: "enlarge", title: "Enlarge (or double-click the picture)",
+        "aria-label": "Enlarge " + (m.alt || m.caption || "picture"), onclick: (e) => { e.stopPropagation(); openLightbox(el); } }, "⤢ Enlarge"));
+      el.addEventListener("dblclick", () => openLightbox(el));
+      // Small pictures hide it (double-click still works), so it never covers what a click or hover needs.
+      const fit = () => fig.classList.toggle("small", el.clientWidth < 240 || el.clientHeight < 120);
+      el.addEventListener("load", fit);
+      requestAnimationFrame(fit);
+    }
+    return fig;
+  }
+  // Click-to-enlarge: the picture fills the window in a modal; Esc, the close button or a click anywhere closes it.
+  let lightbox = null;
+  function openLightbox(img) {
+    if (!lightbox) {
+      const big = h("img", { alt: "" });
+      const close = h("button", { type: "button", class: "btn small lightbox-close", "aria-label": "Close" }, "✕ Close");
+      lightbox = h("dialog", { id: "lightbox", "aria-label": "Enlarged picture" }, close, big);
+      lightbox.addEventListener("click", () => lightbox.close());
+      document.body.append(lightbox);
+    }
+    const big = lightbox.querySelector("img");
+    big.src = img.currentSrc || img.src;
+    big.alt = img.alt;
+    big.style.imageRendering = img.naturalWidth && img.naturalWidth < innerWidth / 2 ? "pixelated" : "";
+    zoom.hidden = true;
+    lightbox.showModal();
   }
 
   const fmtD = (t) => (isFinite(t) ? Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0") : "–");

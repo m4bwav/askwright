@@ -429,6 +429,16 @@ dialog::backdrop { background: var(--backdrop); }
   border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 32px var(--shadow-deep); }
 #hover-zoom[hidden] { display: none; }
 @media (hover: none) { #hover-zoom { display: none; } }
+/* Click to enlarge: a corner button on big pictures (small ones: double-click) opens it full-window. */
+figure.zoomable { position: relative; }
+figure.zoomable.small > .enlarge { display: none; }
+figure.zoomable > .enlarge { position: absolute; top: .4rem; right: .4rem; z-index: 2; margin: 0; background: var(--bg); }
+.enlarge { display: inline-block; margin: .25rem 0 0; font-size: .85rem; padding: .15rem .5rem; border: 1px solid var(--border);
+  border-radius: 6px; background: transparent; color: var(--fg); opacity: .8; cursor: zoom-in; }
+.enlarge:hover, .enlarge:focus-visible { opacity: 1; }
+#lightbox { max-width: 96vw; width: auto; max-height: 96vh; padding: .5rem; cursor: zoom-out; }
+#lightbox img { display: block; max-width: calc(96vw - 2rem); max-height: calc(96vh - 4rem); width: auto; height: auto; object-fit: contain; }
+.lightbox-close { display: block; margin: 0 0 .5rem auto; }
 
 /* pixels: mark exact pixels of one image */
 .px-tools, .px-bar { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .5rem 0; }

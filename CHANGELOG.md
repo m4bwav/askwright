@@ -6,6 +6,12 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## Unreleased
 
+## 0.66.0
+
+### Click a picture's enlarge button for a full-window view
+
+- Every picture gets a corner enlarge button (and double-click) that opens it in a modal; Esc or a click closes it. A single click still picks. Reason: user request.
+
 ## 0.65.2
 
 ### C-20261211-1 · 2026-12-11 · A question changed after it was answered is asked again

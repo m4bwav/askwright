@@ -429,9 +429,10 @@ dialog::backdrop { background: var(--backdrop); }
   border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 32px var(--shadow-deep); }
 #hover-zoom[hidden] { display: none; }
 @media (hover: none) { #hover-zoom { display: none; } }
-/* Click to enlarge: a corner button on big pictures, under small ones, opens it full-window. */
+/* Click to enlarge: a corner button on big pictures (small ones: double-click) opens it full-window. */
 figure.zoomable { position: relative; }
-figure.zoomable:not(.small) > .enlarge { position: absolute; top: .4rem; right: .4rem; z-index: 2; margin: 0; background: var(--bg); }
+figure.zoomable.small > .enlarge { display: none; }
+figure.zoomable > .enlarge { position: absolute; top: .4rem; right: .4rem; z-index: 2; margin: 0; background: var(--bg); }
 .enlarge { display: inline-block; margin: .25rem 0 0; font-size: .85rem; padding: .15rem .5rem; border: 1px solid var(--border);
   border-radius: 6px; background: transparent; color: var(--fg); opacity: .8; cursor: zoom-in; }
 .enlarge:hover, .enlarge:focus-visible { opacity: 1; }

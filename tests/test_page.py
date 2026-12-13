@@ -1347,7 +1347,9 @@ class GalleryPageTests(PageCase):
     def test_enlarge_button_opens_picture_in_modal_without_picking(self):
         p = self.open()
         p.wait_for_function("document.querySelector('#main img').complete")
-        p.locator("#main figure.zoomable .enlarge").first.click()
+        fig = p.locator("#main figure.zoomable").first
+        fig.evaluate("f => f.classList.remove('small')")
+        fig.locator(".enlarge").click()
         box = p.locator("#lightbox")
         self.assertTrue(box.is_visible())
         self.assertTrue(p.evaluate("document.querySelector('#lightbox').open"))

@@ -715,7 +715,7 @@
       fig.append(h("button", { type: "button", class: "enlarge", title: "Enlarge (or double-click the picture)",
         "aria-label": "Enlarge " + (m.alt || m.caption || "picture"), onclick: (e) => { e.stopPropagation(); openLightbox(el); } }, "⤢ Enlarge"));
       el.addEventListener("dblclick", () => openLightbox(el));
-      // Under a small picture, so it never covers what a click or hover needs.
+      // Small pictures hide it (double-click still works), so it never covers what a click or hover needs.
       const fit = () => fig.classList.toggle("small", el.clientWidth < 240 || el.clientHeight < 120);
       el.addEventListener("load", fit);
       requestAnimationFrame(fit);

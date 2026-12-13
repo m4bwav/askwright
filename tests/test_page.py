@@ -1344,6 +1344,22 @@ class GalleryPageTests(PageCase):
         self.assertTrue(zoom.is_hidden())
         self.assertEqual(self.errors, [])
 
+    def test_enlarge_button_opens_picture_in_modal_without_picking(self):
+        p = self.open()
+        p.wait_for_function("document.querySelector('#main img').complete")
+        p.locator("#main figure.zoomable .enlarge").first.click()
+        box = p.locator("#lightbox")
+        self.assertTrue(box.is_visible())
+        self.assertTrue(p.evaluate("document.querySelector('#lightbox').open"))
+        self.assertEqual(p.locator("#ans input:checked").count(), 0)
+        p.keyboard.press("Escape")
+        self.assertFalse(p.evaluate("document.querySelector('#lightbox').open"))
+        p.locator("#main figure.zoomable img").first.dblclick()
+        self.assertTrue(box.is_visible())
+        box.click()
+        self.assertFalse(p.evaluate("document.querySelector('#lightbox').open"))
+        self.assertEqual(self.errors, [])
+
     def test_gallery_position_survives_question_navigation(self):
         p = self.open()
         p.get_by_label("Go to case").select_option("2")

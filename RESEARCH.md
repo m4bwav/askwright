@@ -70,6 +70,18 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20261218-2 · 2026-12-18 · Plannotator: "Don't ask again" turns an answer into a rule; agents told to ask less
+- Track: practice. Plannotator (v0.29.x, Dec 2026) adds a "Don't ask again" tick on an answered card: the agent writes one short rule so the question never returns (user-editable, with Undo), and its Inbox tool tells agents to take their own reversible recommendation and ask only about taste, intent, money or risk, outward-facing or irreversible calls. askwright already has `reversible` and the hidden guess; it has no answer-to-rule step.
+- Sources: https://github.com/backnotprop/plannotator/releases (v0.29.30 to v0.29.46)
+- Magnitude: 0.3 (a comparable feature worth pointing to)
+- Applied: none yet; candidate: an `ask.py` sweep option that drafts a rule line from an answer marked "always", for the owner to keep.
+
+### R-20261218-1 · 2026-12-18 · Scheduled refresh: Claude Code question and elicitation fixes; MCP spec unchanged
+- Track: subject. Claude Code 2.1.349-2.1.353 fix MCP tool calls failing while waiting for the user's answer, a background session's second question disappearing, sessions staying "needs input" after an answer, and MCP forms vanishing on reload; 2.1.349 adds opt-in MCP event subscriptions (beta) and `$.mcp.call(..., { asApp: true })` for app-only tools. MCP spec: still 2026-07-28 (next target 2027-03-30). Codex: no stable release since the last check worth a schema change. Tooling beyond Plannotator and testing: nothing new.
+- Sources: https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md, https://modelcontextprotocol.io/specification/latest/changelog
+- Magnitude: 0.15
+- Applied: none (note)
+
 ### R-20261208-1 · 2026-12-08 · Look choices shown at the size they have in use
 - Summary: one game maker's account of a question round an agent runs before building: it reads the code, notes and reference first and asks only what is left; every question sits on one clickable page with lettered options, a small picture per option (drawing, screenshot or short animation), one suggested pick, a "neither" and a note box; the picks are copied word for word into the task record. askwright already has all of that except one rule the maker calls out: visual options are drawn at their real in-game size, so the pick is not made from an enlarged version. Added to writing-questions.md as one bullet. One person's practice, no measurement.
 - Track: practice

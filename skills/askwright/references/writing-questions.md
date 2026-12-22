@@ -100,6 +100,9 @@ handoff or a chat reply: the person has to find the files, guess what to look fo
 
 - Build the set before the session ends: one question per check, the clip or image as media, `look_for` with the
   moment and the test ("from 1.0 s: do the lips close on 'b' and 'p'?"), and the source or reference beside it.
+- The clips play on the question's own screen. A link to a wiki, gallery or release page that has players is a
+  source, not a player: render the clips again or copy them beside the set, list them in `media`, and keep the link
+  in `refs`. Lint refuses a listen question with nothing to play (`no-player`).
 - A listen check gets the audio in a video (a still frame or the take itself) so the page plays it; for sync
   checks keep picture and sound together and offer a 0.5x clip when the line is fast.
 - Give the options real outcomes ("In sync, keep the tier", "Lags, tune the offset", "Off, drop the route").

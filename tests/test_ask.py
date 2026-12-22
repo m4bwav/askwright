@@ -223,6 +223,33 @@ class LintTests(unittest.TestCase):
         self.assertError(qmod("arrow", lambda q: q.pop("look_for")), "look-for")
         self.assertError(qmod("music", lambda q: q.pop("look_for")), "look-for")
 
+    def test_listen_question_needs_a_player(self):
+        def link_only(q):
+            q.pop("media", None)
+            for o in q["options"]:
+                o.pop("media", None)
+            q.update(question="Do the chip sounds on https://example.com/wiki/chip sound like that chip?",
+                     look_for=["Open the page, play the jingle and two one-shots."],
+                     refs=[{"label": "chip", "url": "https://example.com/wiki/chip"}])
+        self.assertError(qmod("music", link_only), "no-player")
+
+        def look_for_only(q):
+            link_only(q)
+            q["question"] = "Is the chip generator finished?"
+        self.assertError(qmod("music", look_for_only), "no-player")
+
+        def ok(change):
+            def m(q):
+                link_only(q)
+                change(q)
+            self.assertNotIn("no-player", lint(qmod("music", m))[0])
+        ok(lambda q: q.update(media=[{"src": "jingle.mp3"}]))
+        ok(lambda q: q["options"][0].update(media=[{"src": "jingle.mp3"}]))
+        ok(lambda q: q.update(tabs=[{"label": "Clips", "blocks": [{"type": "audio", "src": "jingle.mp3"}]}]))
+        ok(lambda q: q.update(refs=[{"label": "Game", "path": "."}]))  # heard in a program the person runs
+        ok(lambda q: q.update(status="withdrawn", reason="settled"))
+        ok(lambda q: q.update(question="Should the game have sound effects?", look_for=["The cost table below"]))
+
     def test_guess_rules(self):
         self.assertError(qmod("music", lambda q: q.pop("guess")), "guess")
         self.assertError(qmod("music", lambda q: q["guess"].pop("confidence")), "guess-confidence")

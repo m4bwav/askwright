@@ -66,3 +66,21 @@ The session-start week warning named the same three sets for days although sessi
 
 - 2026-11-13 `hand-edited-set-fails-on-open`: an agent appended questions to questions.json by hand (confidence "medium", no background); nothing linted it until the dashboard refused to open it. Use `ask.py add`, which lints first; "medium" now only warns.
 - Retired 2026-11-15: fixed in code (ask.py add lints first; "medium" confidence only warns)
+
+### L-016 · 2026-10-25 · `quiz-wording-rules`: two decision-set lint rules were wrong for quizzes
+- Trigger: the first real quiz failed lint with 7 errors: six questions quoted their sentence after the ask (`Which word is the verb? "..."`), and a capital-letter question had options that differ only by "We"/"we", reported as repeated labels
+- Hypothesis: the rules were written for decisions, where a question ends in `?` and labels that differ only by case are duplicates
+- Rule: in study mode the question only has to contain a `?`, and labels compare case-sensitively. When a new mode reuses lint, run a real set through it before trusting each rule
+- Evidence: lint output before and after; test_quiz_wording_rules
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-25
+- Retired 2026-12-22: fixed in code: lint has its own rules for study sets, held by test_quiz_wording_rules
+
+### L-027 · 2026-11-12 · `shared-server-start-race`: two starts at once put the shared server on a random port
+- Trigger: a timed-out `dashboard --detach` and a retry both started; the first held 47631 while it self-checked, the second fell back to port 0 and overwrote server.json, so the record pointed at the wrong server. The first start had timed out because the self-check listed 182 cold sets (45 s).
+- Hypothesis: a server that still checks itself holds the port but has no record yet, so the second start took the port for a stranger's.
+- Rule: when the wanted port is taken, wait for a live server.json before falling back; the inbox self-check pings instead of listing sessions.
+- Evidence: C-20261112-2; reproduced on the owner's machine 2026-11-12.
+- Scope: skill:askwright
+- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
+- Retired 2026-12-22: fixed in code: a start that finds the port taken waits for a live server.json first (C-20261112-2)

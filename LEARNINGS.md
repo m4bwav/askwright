@@ -104,14 +104,6 @@ Write an entry the moment a real signal happens: a user correction, the same err
 - Scope: skill
 - Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-25
 
-### L-016 · 2026-10-25 · `quiz-wording-rules`: two decision-set lint rules were wrong for quizzes
-- Trigger: the first real quiz failed lint with 7 errors: six questions quoted their sentence after the ask (`Which word is the verb? "..."`), and a capital-letter question had options that differ only by "We"/"we", reported as repeated labels
-- Hypothesis: the rules were written for decisions, where a question ends in `?` and labels that differ only by case are duplicates
-- Rule: in study mode the question only has to contain a `?`, and labels compare case-sensitively. When a new mode reuses lint, run a real set through it before trusting each rule
-- Evidence: lint output before and after; test_quiz_wording_rules
-- Scope: skill
-- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-25
-
 ### L-017 · 2026-10-25 · `class-name-collision`: a new component reused the layout class `bar`
 - Trigger: after 0.2.0 the header and footer on every set were an 8 px grey pill cutting off the title, progress, Back and Next; the owner saw it on a live quiz at laptop and phone width
 - Hypothesis: a browser or screenshot quirk; it was a global `.bar` rule from the study score meter (height .5rem, overflow hidden) landing on the bars' inner rows
@@ -155,53 +147,50 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ### L-024 · 2026-11-08 · `tag-push-makes-release`: a manual release blocks the release workflow
 - Trigger: session 7 pushed tag v0.22.0 and ran `gh release create`; release.yml then failed ("a release with the same tag name already exists") and no zip was attached.
+- Hypothesis: the workflow makes the release itself when a tag arrives, so a release made by hand first takes its name.
 - Rule: push the tag only; release.yml creates the release and attaches the zip. If it collided, delete the manual release (keep the tag) and rerun the workflow.
 - Evidence: v0.22.0 release run, rerun passed with askwright-0.22.0.zip, 2026-11-08
 - Scope: repo:askwright
 - Status: active · helpful 1 · harmful 0 · last_confirmed 2026-11-08
 
-### L-025 · 2026-11-12 · `open-asks-give-full-path`: a question asked Mark to open a project by bare name
-- Trigger: the roof-snow set asked him to "open ArvumElectrum-snow in Unity" with no path; he asked that this never happen again.
+### L-025 · 2026-11-12 · `open-asks-give-full-path`: a question asked the reader to open a project by bare name
+- Trigger: a review set asked the reader to open a game project "in Unity" with no path; the reader asked that this never happen again.
+- Hypothesis: the writer knows where the project is. The reader, hours later and often on another screen, does not.
 - Rule: any question, option, look_for or background that asks the person to open, run or look at a file, folder or project gives its full absolute path.
-- Evidence: Mark, 2026-11-12, arvum-roof-snow set
+- Evidence: the owner's note of 2026-11-12
 - Scope: skill:askwright
 - Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
 
 ### L-026 · 2026-11-12 · `server-outlives-console`: a server left on a closed terminal's console cannot start programs
 - Trigger: "Open questions" answered "session server returned no JSON:" with an empty tail. One set server, started a day earlier from an agent's shell with `serve SET --port 0 > /dev/null 2>&1 &` instead of `--detach`, had outlived that session's console; every child it spawned exited with 0xC0000142 before printing. Every other server (all detached) opened the same set.
+- Hypothesis: a console program that a server starts joins the server's console. When that console is gone, Windows cannot start the child.
 - Rule: start servers with `--detach`, never with a shell `&`. In ask.py, any program a server starts on Windows takes `**OWN_CONSOLE`; an error built from a child's output also names its exit code.
 - Evidence: reproduced by starting a server with CREATE_NEW_CONSOLE and killing its conhost; test_open_from_a_server_that_outlived_its_console fails without the flag.
 - Scope: skill:askwright
 - Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
 
-### L-027 · 2026-11-12 · `shared-server-start-race`: two starts at once put the shared server on a random port
-- Trigger: a timed-out `dashboard --detach` and a retry both started; the first held 47631 while it self-checked, the second fell back to port 0 and overwrote server.json, so the record pointed at the wrong server. The first start had timed out because the self-check listed 182 cold sets (45 s).
-- Rule: when the wanted port is taken, wait for a live server.json before falling back; the inbox self-check pings instead of listing sessions.
-- Evidence: C-20261112-2; reproduced on the owner's machine 2026-11-12.
-- Scope: skill:askwright
-- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
-
-<!-- Example (delete once you have a real entry):
-### L-001 · 2026-10-24 · One-line lesson in plain words
-- Trigger: what happened, with dates or counts
-- Hypothesis: why
-- Rule: the shortest instruction that prevents the trigger
-- Evidence: C-20261024-1, T-20261024-1, confirmed 2026-10-24
-- Scope: skill | repo:<slug> | env:<name> | global
-- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-24
--->
-
 - 2026-11-12 `blind-set-guess-cannot-name-hidden-take`: on a blind listening question the options are "Take A/B/C", but the agent's real guess is about a source ("the sampled one"), and it either does not know the letter or, if it does, a guess naming the letter gives the answer away when opened. Arvum guitar-song r6 put the guess on "neither" (not the real guess); r7 named the letter at low confidence and said in the guess text that opening it reveals the source. Idea: a `guess.source` field resolved through the blind key at read time, shown to the person only after they pick.
 
 ### L-028 · 2026-11-14 · `close-without-consume`: sessions close questions and never record the use
-Of 41 sets holding unused answers, 11 had every answered question closed: sessions acted, closed, and never ran consume, because the generated continue prompt and chainwright's template said read, act, close and nothing else. A step that only one document mentions gets skipped; `close` now records the use itself, and the prompts say consume.
+- Trigger: of 41 sets holding unused answers, 11 had every answered question closed: sessions acted, closed, and never ran consume.
+- Hypothesis: the generated continue prompt and chainwright's template said read, act, close and nothing else. A step that only one document mentions gets skipped.
+- Rule: `close` records the use itself, and every prompt that names close names consume too.
+- Evidence: the count of 2026-11-14 over 41 sets
 - Merged 2026-11-15 from L-031 · 2026-11-14 · `tool-applies-without-consume`: a tool that acts on answers must record the use itself; see LEARNINGS-ARCHIVE.md for its full text.
 - Merged 2026-11-15 from L-032 · 2026-11-15 · `read-is-not-consume`: a warning must say what clears it; see LEARNINGS-ARCHIVE.md for its full text.
 - 2026-12-06 `later-round-needs-same-project`: in a folder shared by many projects, any newer answered set put an untouched set in the check pile; a later round counts only when it belongs to the same project (C-20261206-12).
+- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-14
 
 ### L-029 · 2026-11-14 · `windows-short-temp-path`: compare temp paths by folder name in tests
-On the Windows runners `tempfile.mkdtemp` returns an 8.3 short path (RUNNER~1) while ask.py prints the resolved long path, so `assertIn(str(set.dir), text)` failed only in CI. Match the unique temp folder name instead.
+- Trigger: `assertIn(str(set.dir), text)` failed only in CI: on the Windows runners `tempfile.mkdtemp` returns an 8.3 short path (RUNNER~1), while ask.py prints the resolved long path.
+- Hypothesis: one folder has two spellings on Windows, and a comparison of texts sees two folders.
+- Rule: match the unique name of the temp folder instead of its whole path.
+- Evidence: the failing CI runs of 2026-11-14 on Windows
+- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-14
 
 ### L-030 · 2026-11-14 · `pending-before-file-search`: to see whether a set has answers, ask askwright, not the disk
-A musicwright continue-prompt session told the owner a blind A/B page was still unanswered. It had searched its own repo and the vault for answers.json, and a 300 s recursive search of D:/ timed out. The set lived beside a private dataset in another folder, and it had been answered an hour earlier. `ask.py pending` (or `ask.py read <set>`) lists every answered set with its path in one call. Run it first whenever a handoff says a page waits on answers.
-
+- Trigger: a session told the owner that a listening page was still unanswered. It had searched its own repository and a notes folder for answers.json, and a 300 s search of the whole drive timed out. The set lived in another folder and had been answered an hour earlier.
+- Hypothesis: a set can live anywhere, so a file search looks in the wrong places and takes minutes.
+- Rule: run `ask.py pending` (or `ask.py read <set>`) first whenever a handoff says that a page waits on answers. It lists every answered set with its path in one call.
+- Evidence: that session, 2026-11-14
+- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-14

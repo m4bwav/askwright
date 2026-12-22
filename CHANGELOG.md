@@ -73,7 +73,7 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## 0.64.0
 
-### C-20261206-8 · 2026-12-06 · Settings page with a Remote access switch
+### C-20261206-14 · 2026-12-06 · Settings page with a Remote access switch
 - because: user request
 - files: skills/askwright/scripts/ask.py (enable_remote, disable_remote, remote_record, remote_status, switch_hub_remote, GET and POST /api/remote, GET /settings, menu_tools), skills/askwright/scripts/page/settings.html, skills/askwright/scripts/page/settings.js, skills/askwright/scripts/page/menu.js, skills/askwright/references/remote.md, tests/test_ask.py, tests/test_page.py
 - The inbox's side menu gets a Settings link to a page with a Remote access switch that shows this computer's Tailscale name, the owner's login and the remote address. On turns the opt-in on (as `ask.py remote --enable`, reusing the recorded names) and puts the running inbox behind Tailscale Serve; off turns it off (as `--disable`) and removes the entry. Switching off from another device asks first, since that device loses the inbox at once. Off and on keep the people on the list, from the page and from `ask.py remote --disable` then `--enable` (which used to drop them, and a second `--disable` dropped the names too); the page names them. A turn-on that Tailscale refuses leaves remote mode off.
@@ -89,7 +89,7 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## 0.63.0
 
-### C-20261206-7 · 2026-12-06 · The owner's inbox from another device: ask.py dashboard --remote
+### C-20261206-15 · 2026-12-06 · The owner's inbox from another device: ask.py dashboard --remote
 - because: user request
 - files: skills/askwright/scripts/ask.py (Handler.gate, make_dashboard_server, ensure_hub, cmd_dashboard, run_server), skills/askwright/references/remote.md, skills/askwright/SKILL.md, SECURITY.md, README.md, tests/test_ask.py
 - Remote mode had no front page: the owner needed a separate link per set. `ask.py dashboard --detach --remote` puts the shared server behind Tailscale Serve for the owner's login only, re-read per request, and that login gets what the owner gets at the computer: the inbox, the project pages, every set under `/s/<key>/`, folder paths and every action. Its answers are marked remote but not held. Anyone else gets 403; per-set remote pages for named people and local requests are unchanged. A remote hub stays remote when a newer script replaces it.
@@ -113,7 +113,7 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## 0.62.0
 
-### C-20261206-5 · 2026-12-06 · Open in Claude CLI, and the allow rules ask.py needs
+### C-20261206-16 · 2026-12-06 · Open in Claude CLI, and the allow rules ask.py needs
 - because: user request
 - files: skills/askwright/scripts/ask.py (open_in_terminal, launch_terminal, agent_state, POST /api/agent/terminal), skills/askwright/scripts/page/app.js, skills/askwright/references/schema.md, README.md, tests/test_ask.py, tests/test_page.py
 - The finish screen gets an "Open in Claude CLI" button whenever All done could resume the agent's session: it starts `claude --resume <id>` with the continue prompt in a new terminal window, in the session's folder, and unticks the box. The README now lists the permission rules that let an agent run `ask.py` without a prompt each time (wildcards, since an installed plugin's path carries its version; a separate PowerShell rule) and what to know about continuing the agent.
@@ -163,14 +163,14 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## 0.60.1
 
-### C-20261205-11 · 2026-12-05 · The continue prompt of a GitHub set says to run gh-applied
+### C-20261205-22 · 2026-12-05 · The continue prompt of a GitHub set says to run gh-applied
 - because: user request (a pull request stayed a draft after its answers were applied)
 - files: skills/askwright/scripts/ask.py (continue_prompt), tests/test_ask.py
 - A set posted with `gh-post` holds its pull request as a draft until `ask.py gh-applied` reports the answers applied, but the continue prompt the page copies listed read, close, add and consume and never gh-applied, so an agent that followed it left the pull request a draft. The prompt now ends with the gh-applied step whenever the set has a GitHub thread, for a set's own continue prompt too.
 
 ## 0.60.0
 
-### C-20261205-10 · 2026-12-05 · "Continue with agent": All done resumes the session that asked
+### C-20261205-23 · 2026-12-05 · "Continue with agent": All done resumes the session that asked
 - because: user request
 - files: skills/askwright/scripts/ask.py (agent_state, continue_agent, run_claude, register_waiter, claim_wake, open_in_vscode, vscode_cli, session_folder, new --agent-session and --agent-app, lint agent-session and agent-app, GET /api/agent, POST /api/event, POST /api/agent/vscode, POST /api/agent/desktop, desktop_installed, launch_link, remote_agent_state), skills/askwright/scripts/page/app.js, skills/askwright/scripts/page/app.css, skills/askwright/SKILL.md Step 4, skills/askwright/references/schema.md, skills/askwright/references/remote.md, tests/test_ask.py, tests/test_page.py
 - `ask.py new` records the asking Claude Code session (`agent_session`, from `$CLAUDE_CODE_SESSION_ID` or `--agent-session`). The finish screen has a "Continue with agent" box, ticked by default when the agent can be reached and unticked and disabled with the reason when it cannot (no linked session, no `claude` command, the session open elsewhere and not waiting, its transcript missing or not active for 7 days). Ticked, All done leaves the set to a running `status --wait-done`, or resumes the session with `claude --bg --resume <id>` and the set's continue prompt in the session's own folder, once per All done. Unticked, a waiting agent's claim returns `person-continues` and the person continues it with the copied prompt. On another device only the owner's login gets the box, and its answer names no folder or session; other people's All done never starts an agent (the owner's answer). On a later round, a background session askwright resumed is stopped and taken off Claude Code's background list before resuming it again (a listed session resumes as a copy); if Claude Code makes a copy anyway, askwright follows it. A set made from Claude Code's VS Code extension (`agent_app: vscode`) also gets an "Open in VS Code" button that opens the session in its tab with the continue prompt typed in (`vscode://anthropic.claude-code/open`), and brings an already open tab to the front with the prompt on the clipboard. A VS Code window lists only its own folder's sessions, so the server first runs `code <folder>` to bring that window forward, then `code --open-url` (on Windows through `Code.exe` and `cli.js`, never cmd.exe). The session's folder is now the one it started in (`start_cwd`), for the background resume too, since Claude Code files a session under that folder. Other sets get an "Open in Claude Desktop" button when the app is installed: `claude://resume?session=<id>` has the app adopt the session, and the prompt is copied to paste. To keep SKILL.md inside its 10 KB budget, four details an agent does not act on were cut (the Python version, the port and server.json, how `stop` finds its server, "a running server is reused").
@@ -279,7 +279,7 @@ Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:` (ID
 
 ## 0.52.0
 
-### C-20261205-2 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
+### C-20261205-24 · 2026-12-05 · Project page: Questions, Agents and Tracking tabs
 - because: user request (the project page's sections were unhelpful where they sat; the question sets should be the main view)
 - files: skills/askwright/scripts/page/project.html, page/project.js, page/dashboard.css, references/schema.md (Projects), tests/test_page.py (DashboardPageTests), tests/test_visual.py (dashboard and project pages, dark mode)
 - The title, description and Needs you banner stay at the top; three tabs start below them. Questions (first) holds the question sets and History; Agents holds Who is running and the worktrees with no session seen; Tracking holds the facts row, Next session, Goals, the grind board, Current state, Chain runs and Where it lives. `#agents` or `#tracking` in the address opens that tab; arrow keys move between tabs.

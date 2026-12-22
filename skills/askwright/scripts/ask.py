@@ -918,6 +918,25 @@ def guess_first_index(q):
     return ids.index(first) if first in ids else None
 
 
+HEAR_NOUN = (r"(?:audio|clips?|jingles?|loops?|melod(?:y|ies)|music|narration|one-shots?|players?|presets?|sfx|"
+             r"songs?|sounds?|tracks?|voices?)")
+# Asks the person to listen: "listen to", "play the jingle", "do the loops on this page sound natural".
+NEEDS_PLAYER_RE = re.compile(
+    r"\blisten (?:to|for)\b|\bhear (?:the|a|an|any|it|each|both)\b"
+    r"|\bplay (?:the|a|an|any|each|both|all)\b[^.?!\n]{0,40}\b" + HEAR_NOUN + r"\b"
+    r"|\b" + HEAR_NOUN + r"\b[^\n]{0,200}\bsound (?:like|natural|right|good|real|wrong|off|clean)\b", re.I)
+
+
+def has_player(q):
+    """True when the question's own screen can play something: its media, an option's, a one-pager's or a tab's."""
+    pager = q.get("one_pager")
+    groups = [q.get("media"), pager.get("blocks") if isinstance(pager, dict) else None]
+    groups += [o.get("media") for o in q.get("options") or [] if isinstance(o, dict)]
+    groups += [t.get("blocks") for t in q.get("tabs") or [] if isinstance(t, dict)]
+    return any(isinstance(m, dict) and m.get("src") and media_type(m["src"], m.get("type")) in ("video", "audio")
+               for g in groups if isinstance(g, list) for m in g)
+
+
 NEEDS_REF_RE = re.compile(r"\b(builds?|repo|repository|branch|commit|pull request|source code|codebase)\b", re.I)
 
 
@@ -1186,6 +1205,14 @@ def lint_set(d, data, probe=True):
                 W("long-media", "stacking four or more images makes a long page; use a gallery for examples "
                   "of one decision, or split independent decisions into smaller questions", qid)
         has_media = bool(q.get("media") or q.get("layers")) or any(isinstance(o, dict) and o.get("media") for o in q.get("options") or [])
+        asks = [q.get("question")] + (q["look_for"] if isinstance(q.get("look_for"), list) else [])
+        asks = "\n".join(x for x in asks if isinstance(x, str))
+        # A sound inside a program the person runs has no clip to list; a link to a page of clips does.
+        runs_it = (any(isinstance(r, dict) and "path" in r for r in q.get("refs") or [])
+                   or re.search(r"\bbuilds?\b", asks, re.I))
+        if not study and status == "open" and NEEDS_PLAYER_RE.search(asks) and not has_player(q) and not runs_it:
+            E("no-player", "this asks the person to listen, but the question has nothing to play; a link to a page "
+              "with players is not enough. Render or download the clips and list them in media", qid)
         look = q.get("look_for")
         if look is not None and (not isinstance(look, list) or not all(isinstance(x, str) for x in look)):
             E("look-for", "look_for must be a list of strings", qid)

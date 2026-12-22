@@ -6,6 +6,14 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
+### L-031 · 2026-12-22 · A link to a page with players is not a player `listen-needs-player`
+- Trigger: a 13-question listening set was served with `media_roots` empty and no media; each question told the person to open a wiki page and play clips there. The owner asked why there were no audio players. The clips were on disk all along.
+- Hypothesis: the agent had just published the clips to a wiki and treated that page as the place to listen; lint only checked media that was listed, so a listen question without any passed clean.
+- Rule: put the clips themselves in `media` and keep the page as a ref. For a loop, list a clip that plays it twice, so the seam can be heard.
+- Evidence: lint rule `no-player` (test_listen_question_needs_a_player); over 344 real questions on one machine it fires on the 12 broken ones and no other.
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-22
+
 ### L-012 · 2026-10-25 · Keep image reviews compact and split decisions at their real boundaries `compact-review-cases`
 - Trigger: a real review question stacked ten comparison sheets vertically; the owner asked for case-by-case slides and collapsible background.
 - Hypothesis: one question per page still demands excessive scrolling when every example and all background are expanded together.

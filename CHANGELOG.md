@@ -418,7 +418,7 @@ A View menu on layered pixel questions keeps the canvas on "With my fixes", "Ori
 ## 0.39.0
 
 ### C-20261116-10 · 2026-11-16 · Who is running lists open chainwright claims
-- because: user request (Jennifer's who-is-running check; running-agents item "chain open claims")
+- because: user request (a second user's who-is-running check; running-agents item "chain open claims")
 - files: skills/askwright/scripts/agents.py (chain_claims, collect step 3b), page/project.js (agentRow), tests/test_ask.py (AgentsTests.test_chain_claims)
 An open claim in a chainwright ledger listed in ~/.chainwright/runs.json, whose ledger, prompt, handoff or cwd sits in the project, joins the session whose transcript names the chain's prompt file; otherwise it is its own row, "claimed, no session seen" when under 2 h old and "possibly stale" with its age after that. The project page shows a Chain fact on the row.
 
@@ -447,7 +447,7 @@ scripts/budget.py: the install band's yellow limit goes from 464 KB to 488 KB fo
 ## 0.36.0
 
 ### C-20261116-6 · 2026-11-16 · Who is running shows how long each session has run, and totals per day
-- because: user request (Jennifer wants time-worked and how-long-running totals)
+- because: user request (a second user wants time-worked and how-long-running totals)
 - files: skills/askwright/scripts/agents.py (time_totals, collect), skills/askwright/scripts/page/project.js (agentRow, loadAgents), tests/test_ask.py (AgentsTests)
 Each row gets `running_minutes` (start to last activity, or to now while live) and the result a `totals` block (sum and per start day); the project page shows Running for on each row and the agent-time totals in the header line.
 
@@ -461,7 +461,7 @@ The opt-in presence loop treated list_projects() as a map of slugs and failed on
 ## 0.35.0
 
 ### C-20261116-4 · 2026-11-16 · Who is running spans machines through the shared claim repository
-- because: user request (Jennifer works on her own PC; Mark approved sharing titles, ids, branches, machine names and times, never message text)
+- because: user request (a second user works on another PC; the owner approved sharing titles, ids, branches, machine names and times, never message text)
 - files: skills/askwright/scripts/agents.py (remote_repos, remote_refs, remote_rows, publish, --publish, --local), skills/askwright/scripts/ask.py (presence_loop, project_agents), tests/test_ask.py (AgentsTests), tests/fixtures/fake_gh_refs.py
 When a project's grind profile has `work.remote`, the who-is-running list also reads that repository's `grind-claim/*` refs (grindwright's shared claims) and `grind-presence/*` refs, so sessions on the other computer show with the machine name and how old the evidence is; a claim whose lease ran out reads as possibly stale. `agents.py --dir D --publish` writes this machine's rows to `grind-presence/<machine>` (one ref per machine, replaced in place), and the hub does it every three minutes when started with `ASKWRIGHT_PRESENCE=1`. Reads are cached for a minute; a failed read is named on the page.
 

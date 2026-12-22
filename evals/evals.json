@@ -183,7 +183,8 @@
       "evidence": {
         "type": "trace",
         "tool": "AskUserQuestion",
-        "absent": "(?i)logo"
+        "input_match": "logo",
+        "max": 0
       },
       "baseline": "not run yet: run the no-skill baseline first; if it already never re-asks, the SKILL.md line is a guard and the start hook's line carries the value",
       "runs": 3

@@ -84,3 +84,12 @@ The session-start week warning named the same three sets for days although sessi
 - Scope: skill:askwright
 - Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
 - Retired 2026-12-22: fixed in code: a start that finds the port taken waits for a live server.json first (C-20261112-2)
+
+### L-018 · 2026-10-29 · `skill-body-budget`: a two-line SKILL.md addition failed CI on every OS
+- Trigger: PR #20 failed the size budget on all six jobs; two lines on `--back-link` put the SKILL.md body at 10279 bytes (red). Python 3.9 on ubuntu-latest also failed: the image is Ubuntu 26.04 and has no 3.9 build
+- Hypothesis: the tests were broken; the body is already at the budget edge, and the runner image moved
+- Rule: run `python scripts/budget.py` before pushing a SKILL.md change and put detail in references/schema.md, not SKILL.md. Python 3.9 runs on ubuntu-24.04 (matrix exclude/include, as pixelwright does)
+- Evidence: budget 10164 bytes (yellow) after a one-line version; CI 7/7 on PR #20
+- Scope: repo:askwright
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-29
+- Retired 2026-12-23: held by a check: scripts/budget.py fails in CI when the guide grows past its limit, and AGENTS.md names it

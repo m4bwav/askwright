@@ -6,6 +6,14 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
+### L-033 · 2026-12-23 · Check at the source that an option can do what it says `option-does-what-it-says`
+- Trigger: a question offered a step that could not be undone and said what it would achieve. The person chose it. Only then did the agent read the documentation of the service, which says that the step does not have that effect. The answer had to be held and the question asked again.
+- Hypothesis: the option came from what the command does on the agent's own disk, not from what the person would get.
+- Rule: before asking about something hard to undo, read at the source what each option really achieves, count what it touches, and write what it does not do into `consequence`.
+- Evidence: two versions of the question in one set, the second with `supersedes`; the service's own help page contradicts the first.
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-23
+
 ### L-031 · 2026-12-22 · A link to a page with players is not a player `listen-needs-player`
 - Trigger: a 13-question listening set was served with `media_roots` empty and no media; each question told the person to open a wiki page and play clips there. The owner asked why there were no audio players. The clips were on disk all along.
 - Hypothesis: the agent had just published the clips to a wiki and treated that page as the place to listen; lint only checked media that was listed, so a listen question without any passed clean.
@@ -112,14 +120,6 @@ Write an entry the moment a real signal happens: a user correction, the same err
 - Scope: skill
 - Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-25
 - Merged 2026-11-15 from L-022 · 2026-10-30 · `media-query-change-is-async`: a test read the top bar before the menu move ran; see LEARNINGS-ARCHIVE.md for its full text.
-
-### L-018 · 2026-10-29 · `skill-body-budget`: a two-line SKILL.md addition failed CI on every OS
-- Trigger: PR #20 failed the size budget on all six jobs; two lines on `--back-link` put the SKILL.md body at 10279 bytes (red). Python 3.9 on ubuntu-latest also failed: the image is Ubuntu 26.04 and has no 3.9 build
-- Hypothesis: the tests were broken; the body is already at the budget edge, and the runner image moved
-- Rule: run `python scripts/budget.py` before pushing a SKILL.md change and put detail in references/schema.md, not SKILL.md. Python 3.9 runs on ubuntu-24.04 (matrix exclude/include, as pixelwright does)
-- Evidence: budget 10164 bytes (yellow) after a one-line version; CI 7/7 on PR #20
-- Scope: repo:askwright
-- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-10-29
 
 ### L-019 · 2026-10-29 · `long-pick-page`: a scrolling page of every candidate is too long to answer
 - Trigger: the owner opened a 26-item pick page and a 30-card review sheet (each item 4 to 8 candidate images, one long scroll), answered one item in six days, and asked for them to become askwright screens

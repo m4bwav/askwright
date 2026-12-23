@@ -169,7 +169,7 @@ Write an entry the moment a real signal happens: a user correction, the same err
 - Scope: skill:askwright
 - Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-12
 
-- 2026-11-12 `blind-set-guess-cannot-name-hidden-take`: on a blind listening question the options are "Take A/B/C", but the agent's real guess is about a source ("the sampled one"), and it either does not know the letter or, if it does, a guess naming the letter gives the answer away when opened. Arvum guitar-song r6 put the guess on "neither" (not the real guess); r7 named the letter at low confidence and said in the guess text that opening it reveals the source. Idea: a `guess.source` field resolved through the blind key at read time, shown to the person only after they pick.
+- 2026-11-12 `blind-set-guess-cannot-name-hidden-take`: on a blind listening question the options are "Take A/B/C", but the agent's real guess is about a source ("the sampled one"), and it either does not know the letter or, if it does, a guess naming the letter gives the answer away when opened. Round 6 of a guitar song put the guess on "neither" (not the real guess); r7 named the letter at low confidence and said in the guess text that opening it reveals the source. Idea: a `guess.source` field resolved through the blind key at read time, shown to the person only after they pick.
 
 ### L-028 · 2026-11-14 · `close-without-consume`: sessions close questions and never record the use
 - Trigger: of 41 sets holding unused answers, 11 had every answered question closed: sessions acted, closed, and never ran consume.

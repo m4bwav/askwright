@@ -161,7 +161,8 @@ Nothing is collected; everything stays in the set folder.
 ## Testing
 
 `python tests/check_skills.py`, `tests/test_ask.py`, `scripts/budget.py` (CI, three operating systems) and
-`tests/test_page.py` (needs `pip install playwright` and Chrome or Edge).
+`tests/test_page.py` (needs `pip install playwright` and Chrome or Edge). Runs are logged in [TESTS.md](TESTS.md), changes in
+[CHANGELOG.md](CHANGELOG.md), lessons in [LEARNINGS.md](LEARNINGS.md). An evergreen unit: `evergreen.json` says when its research is next checked.
 
 ## Credits
 

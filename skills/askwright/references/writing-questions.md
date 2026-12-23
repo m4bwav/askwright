@@ -13,7 +13,9 @@ the question-evaluation research (QAS-99 adapted, R-T11); models under-flag poin
 3. **Missing context.** Could someone answer from this screen alone? If they need a clip, an earlier answer, or
    what an option costs, put it on the screen (media, `why`, `consequence`, a `one_pager`).
 4. **Wrong assumption.** The question takes for granted something not yet decided ("Which colour for the new
-   logo?" before anyone agreed to a new logo). Ask the earlier question, or use `show_if`.
+   logo?" before anyone agreed to a new logo). Ask the earlier question, or use `show_if`. The same goes for an
+   option whose promise nobody checked: for anything hard to undo, read at the source what it really achieves and
+   say in `consequence` what it does not (L-033).
 5. **Leading.** "Obviously", "don't you think", or a guess written as the default. State options neutrally;
    your view goes in `guess`.
 6. **Bad options.** Options overlap, the order is odd, a real outcome is missing (tie, neither, redo), or a

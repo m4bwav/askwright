@@ -6,6 +6,14 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
+### L-034 · 2026-12-26 · `serve --remote` can be refused although remote mode is on `remote-serve-needs-admin`
+- Trigger: `ask.py remote` said enabled, then `serve <set> --detach --remote` ended with "the server exited" and, in its log, `tailscale serve failed: ... 401 Unauthorized: must be a Windows local admin to serve a path or Unix socket`.
+- Hypothesis: that computer already shared two folders through Tailscale Serve. The command sends the whole serve configuration, so Windows asks for an administrator even though askwright only adds a proxy entry. Not tested with the folder entries removed.
+- Rule: on this error serve the set without `--remote`, say that the page opens only at the computer, and offer an answer in chat for someone on a phone. Do not raise rights or remove the other entries to get round it.
+- Evidence: the error text above; `tailscale serve status` listed two folder entries; the same set served at once without `--remote`.
+- Scope: environment
+- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-12-26
+
 ### L-033 · 2026-12-23 · Check at the source that an option can do what it says `option-does-what-it-says`
 - Trigger: a question offered a step that could not be undone and said what it would achieve. The person chose it. Only then did the agent read the documentation of the service, which says that the step does not have that effect. The answer had to be held and the question asked again.
 - Hypothesis: the option came from what the command does on the agent's own disk, not from what the person would get.

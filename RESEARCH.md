@@ -70,6 +70,15 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20261229-1 · 2026-12-29 · Forms that Work: checkbox lists without a "none", and questions the agent could have answered
+- Track: practice. Jarrett and Gaffney's category error (ch. 6): the choices on offer lack the answer the person has. People also read an unchecked list as "none of these" (ch. 5), while this page keeps it unanswered.
+- Our own data: 758 different answered questions on one machine. 34 were checkbox lists; 21 of them had no option for none, and in 6 of those 21 the answer came through Something else (four said none, all fine or not now; two wrote about the items instead). With such an option it was 1 of 13. Six came from four sets, three of them from one, so this shows that it happens, not how often.
+- Single choices and confirms: 24 of 635 went to Something else. In 4 of the 24 the question was an errand or a lookup, and the answer told the agent to do it itself (ch. 2: check first whether you already hold the answer).
+- Also in the book and here already: one thing per question, no double negatives, natural order of options, say why you ask, say what is needed before the person starts.
+- Sources: Caroline Jarrett and Gerry Gaffney, Forms that Work, 2009, ch. 2, 3, 5, 6
+- Magnitude: 0.2 (one lint rule, one rubric point)
+- Applied: C-20261229-1
+
 ### R-20261218-2 · 2026-12-18 · Plannotator: "Don't ask again" turns an answer into a rule; agents told to ask less
 - Track: practice. Plannotator (v0.29.x, Dec 2026) adds a "Don't ask again" tick on an answered card: the agent writes one short rule so the question never returns (user-editable, with Undo), and its Inbox tool tells agents to take their own reversible recommendation and ask only about taste, intent, money or risk, outward-facing or irreversible calls. askwright already has `reversible` and the hidden guess; it has no answer-to-rule step.
 - Sources: https://github.com/backnotprop/plannotator/releases (v0.29.30 to v0.29.46)

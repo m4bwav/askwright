@@ -2222,6 +2222,28 @@ class ProjectAndListenTests(unittest.TestCase):
         self.assertIn("bundled-options", lint(bundle("choice"))[1])
         self.assertNotIn("bundled-options", lint(bundle("multi"))[1])
 
+    def test_a_checkbox_list_needs_a_way_to_say_none(self):
+        """Nothing checked stays unanswered, so without such an option people wrote "none yet" under Something else."""
+        def boxes(last, **more):
+            def mutate(data):
+                data["questions"] = [{**data["questions"][0], "kind": "multi", "options": [
+                    {"id": "a", "label": "Drop the news feed"}, {"id": "b", "label": last}], **more}]
+            return mutate
+        for last in ("Drop the forum", "Another thing", "A north light", "Notes on both", "Keep the plain draft"):
+            self.assertIn("no-none", lint(boxes(last))[1], last)
+        for last in ("None: keep both", "Neither", "Nothing serious", "No, nothing sounded copied", "Not now", "Keep all three",
+                     "Leave them as they are"):
+            self.assertNotIn("no-none", lint(boxes(last))[1], last)
+        self.assertNotIn("no-none", lint(boxes("Drop the forum", kind="choice"))[1])
+        ask_first = {"show_if": {"question": "first", "option": ["fix"]}}
+
+        def follow_up(data):
+            boxes("Drop the forum", **ask_first)(data)
+            data["questions"].insert(0, dict(data["questions"][0], id="first", title="First", question="Is it finished?", kind="choice",
+                                             options=[{"id": "fix", "label": "Fix it"}, {"id": "done", "label": "Finished"}]))
+            data["questions"][0].pop("show_if")
+        self.assertNotIn("no-none", lint(follow_up)[1])
+
     def test_long_question_warns(self):
         def wordy(n):
             def mutate(data):

@@ -44,6 +44,8 @@ VERSION = "0.67.2"
 DEFAULT_PORT = 47631  # the shared server's port; ASKWRIGHT_PORT moves it (0 picks a free one)
 PAGE = Path(__file__).resolve().parent / "page"
 BUNDLE = re.compile(r"^(those|these|both|all of)\b|\bplus\b", re.I)
+# "None of them", "No, nothing sounded copied", "Not now", "Keep all three": an answer for someone who would check no box.
+NONE_OPTION = re.compile(r"\b(none|neither|nothing)\b|^(no|not)\b|^(keep|leave)\b.*\b(all|both|them|everything|as (it|they))\b", re.I)
 KINDS = ("choice", "multi", "compare", "rank", "text", "scale", "confirm", "pixels", "paint")
 MODES = ("decide", "study")
 STUDY_KINDS = ("choice", "text")  # a quiz asks multiple-choice or written questions
@@ -1186,6 +1188,10 @@ def lint_set(d, data, probe=True):
                                                             or sum(" and " in x for x in labels) > 1):
                 W("bundled-options", 'options bundle other choices ("A and B", "those plus C"); '
                                      'list each once and use kind "multi" for checkboxes', qid)
+            # a show_if follow-up is asked because something applies ("Fix it" -> "Which problems?")
+            if not study and kind == "multi" and labels and not q.get("show_if") and not any(NONE_OPTION.search(x.strip()) for x in labels):
+                W("no-none", "no option says none of these, and a page left unchecked counts as unanswered; add one that names "
+                             'what happens then ("None: keep all four")', qid)
 
         check_media(q.get("media"), qid, "media")
         layout = q.get("media_layout", "auto")

@@ -28,7 +28,8 @@ the question-evaluation research (QAS-99 adapted, R-T11); models under-flag poin
 9. **Tangled wording.** Long sentences, double negatives, instructions inside the question. One plain question
    (lint `long-question` past 40 words). No welcome paragraph or instructions block before the first question
    (one sentence at most); fix confusion by cutting words, not adding them (Krug, ch. 5).
-10. **Trivial.** You could have decided this and flagged it in one line. Remove it from the set.
+10. **Trivial, or an errand.** You could have decided this and flagged it in one line, or done it or looked it up
+   yourself ("Have you saved the first page?", "Is he on the answer key?"). Do it and remove it from the set.
 11. **No guess.** Every question carries your labelled guess with a reason and an honest confidence.
 
 ## Questions
@@ -55,6 +56,8 @@ the question-evaluation research (QAS-99 adapted, R-T11); models under-flag poin
 
 Several can be true? Use `multi` and list each thing once, so the person checks what they want. Never make
 combinations into one-pick options ("A and B", "those two plus C and D"); lint warns as `bundled-options`.
+End a `multi` list with an option for none of them that says what happens then ("None: keep all four"). Nothing
+checked is not an answer on the page, so the person has to write "none" under "Something else" (lint `no-none`).
 
 ## Guesses
 

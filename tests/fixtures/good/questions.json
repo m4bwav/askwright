@@ -68,7 +68,8 @@
       "options": [
         {"id": "s3", "label": "Shot 3, the long walk"},
         {"id": "s7", "label": "Shot 7, the crowd pan"},
-        {"id": "s9", "label": "Shot 9, the second sunset"}
+        {"id": "s9", "label": "Shot 9, the second sunset"},
+        {"id": "none", "label": "None: let the reel run long"}
       ],
       "guess": {"options": ["s3", "s9"], "why": "Both repeat earlier beats.", "confidence": "high"}
     },

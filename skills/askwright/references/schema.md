@@ -146,7 +146,7 @@ or record choices. Left/Right arrows inside the gallery change cases, not questi
 - `compare`: takes or images side by side. With `sides`, the options in `sides` read "Left"/"Right" until the
   person picks, then "Left (Take 2)"; the stored answer is the option id. Add "Either is fine" and "Neither: redo"
   options when they are real outcomes.
-- `multi`: any number of N.
+- `multi`: any number of N, at least one; so list a "None: ..." option too (lint `no-none`).
 - `rank`: the person orders every option and presses "Use this order".
 - `text`: a free answer. Use it only when choices cannot cover the answer.
 - `pixels`: the person paints exact pixels of one image (see "Pixels").

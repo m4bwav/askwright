@@ -596,7 +596,7 @@
     const pill = (cls, text, label) => h("span", { class: "pill " + cls, text, title: label, "aria-label": label });
     $("#progress").replaceChildren(
       posText ? pill("pos", posText, pos) : "",
-      pill(posText ? "counts" : "counts solo", answered + " done · " + left + " left", answered + " answered, " + left + " left"));
+      pill(posText ? "counts" : "counts solo", (posText ? "" : answered + " done · ") + left + " left", answered + " answered, " + left + " left"));
     $("#track-fill").style.width = (list.length ? Math.round((answered / list.length) * 100) : 0) + "%";
     const ba = $("#btn-answered");
     ba.hidden = answered === 0;

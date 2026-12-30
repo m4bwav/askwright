@@ -2305,6 +2305,10 @@ def load_remote():
     return cfg if ok else None
 
 
+TAILSCALE_WAIT = 30  # seconds for one tailscale command
+TAILSCALE_LINK = re.compile(r"https://login\.tailscale\.com/\S*[^\s.,;:)]")  # where a person signs in or turns HTTPS on
+
+
 def tailscale(*args):
     exe = shutil.which("tailscale")
     if not exe and os.name == "nt":
@@ -2312,17 +2316,42 @@ def tailscale(*args):
         exe = str(guess) if guess.is_file() else None
     if not exe:
         raise AskError("Tailscale is not installed; see references/remote.md")
-    try:
-        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=30, **OWN_CONSOLE)
-    except subprocess.TimeoutExpired as e:  # serve waits on a link while HTTPS certificates are off
-        said = e.stdout or b""
-        said = said.decode("utf-8", "replace") if isinstance(said, bytes) else said
-        link = re.search(r"https://\S+", said)
+    p = subprocess.Popen([exe, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         **OWN_CONSOLE)
+    said, link_seen = {"out": b"", "err": b""}, threading.Event()
+
+    def heard(name):
+        return said[name].decode("utf-8", "replace").replace("\r\n", "\n")
+
+    def listen(name, pipe):
+        with pipe:
+            while True:  # by chunk, not by line: a link without a line end counts too
+                chunk = os.read(pipe.fileno(), 65536)
+                if not chunk:
+                    break
+                said[name] += chunk
+                found = args[0] == "serve" and TAILSCALE_LINK.search(heard(name))
+                if found and heard(name)[found.end():]:  # something follows, so the link is whole
+                    link_seen.set()
+
+    ears = [threading.Thread(target=listen, args=a, daemon=True) for a in (("out", p.stdout), ("err", p.stderr))]
+    for t in ears:
+        t.start()
+    deadline = time.time() + TAILSCALE_WAIT
+    while p.poll() is None and not link_seen.is_set() and time.time() < deadline:
+        link_seen.wait(0.02)
+    if p.poll() is None:  # serve waits on a link while HTTPS certificates are off
+        p.kill()
+        p.wait()
+        link = TAILSCALE_LINK.search(heard("out") + "\n" + heard("err"))
         raise AskError(f"tailscale {args[0]} is waiting on a person"
                        + (f": open {link.group(0)} to turn on HTTPS certificates, then try again" if link else ""))
-    if r.returncode:
-        raise AskError(f"tailscale {args[0]} failed: {(r.stderr or r.stdout).strip()[:300]}")
-    return r.stdout
+    for t in ears:
+        t.join(5)
+    out, err = heard("out"), heard("err")
+    if p.returncode:
+        raise AskError(f"tailscale {args[0]} failed: {(err or out).strip()[:300]}")
+    return out
 
 
 def tailscale_identity():
@@ -2351,12 +2380,14 @@ def enable_remote(host=None, owner=None):
         found_host, found_owner = tailscale_identity()
         host, owner = host or found_host, owner or found_owner
     people = remote_record().get("people")
+    state_dir().mkdir(parents=True, exist_ok=True)  # this can be the first command on a computer
     write_json_atomic(state_dir() / "remote.json", {"enabled": True, "host": host, "owner": owner,
                                                     "people": people if isinstance(people, list) else []})
 
 
 def disable_remote():
     """Off, keeping the names and the people: load_remote() is None for a record that is already off."""
+    state_dir().mkdir(parents=True, exist_ok=True)
     write_json_atomic(state_dir() / "remote.json", dict(remote_record(), enabled=False))
 
 
@@ -3495,6 +3526,24 @@ def cmd_new(a):
     return emit(out)
 
 
+def log_since(path, start):
+    with open(path, "rb") as f:
+        f.seek(start)
+        return f.read().decode("utf-8", "replace")
+
+
+def refusal_in(text):
+    """The last {"ok": false, "error": ...} line a command printed, or None."""
+    for line in reversed(text.splitlines()):
+        try:
+            said = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(said, dict) and said.get("ok") is False and said.get("error"):
+            return said
+    return None
+
+
 def detach(a):
     dashboard = a.cmd == "dashboard"
     d = state_dir() / "dashboard" if dashboard else load_set(a.set)[0]
@@ -3510,6 +3559,7 @@ def detach(a):
     for person in getattr(a, "for", None) or []:
         cmd.extend(["--for", person])
     log = open(d / "server.log", "ab")
+    before = log.tell()  # the log keeps earlier runs; only what this one says counts
     kw = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": log, "cwd": str(d)}
     if os.name == "nt":
         flags = 0x08000000 | subprocess.CREATE_NEW_PROCESS_GROUP  # CREATE_NO_WINDOW: a hidden console the children inherit; DETACHED_PROCESS made each child flash a window
@@ -3520,7 +3570,8 @@ def detach(a):
     else:
         proc = subprocess.Popen(cmd, start_new_session=True, **kw)
     log.close()
-    deadline = time.time() + 30
+    wait = 30 + (TAILSCALE_WAIT + 10 if a.remote else 0)  # the child's own wait for tailscale has to end first
+    deadline = time.time() + wait
     while time.time() < deadline:
         info = server_info(d, check=False)
         if info and info.get("pid") == proc.pid:
@@ -3529,10 +3580,11 @@ def detach(a):
         if proc.poll() is not None:
             if dashboard and hub_info():  # another session started it in the same moment
                 return show_existing(hub_info(), False)
-            tail = (d / "server.log").read_text(encoding="utf-8", errors="replace")[-1500:]
-            return emit({"ok": False, "error": "the server exited", "log": tail})
+            tail = log_since(d / "server.log", before)
+            return emit(refusal_in(tail) or {"ok": False, "error": "the server exited", "log": tail[-1500:]})
         time.sleep(0.2)
-    return emit({"ok": False, "error": "the server did not report ready in 30 s", "pid": proc.pid})
+    return emit({"ok": False, "error": f"the server did not report ready in {wait} s", "pid": proc.pid,
+                 "log": log_since(d / "server.log", before)[-1500:]})
 
 
 def cmd_project(a):

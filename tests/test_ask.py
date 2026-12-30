@@ -4,6 +4,7 @@ Run from the repository root: python tests/test_ask.py
 """
 # harvestwright: plannotator-no-chat-reask https://github.com/backnotprop/plannotator/blob/main/apps/skills/core/plannotator-inbox/SKILL.md tier - 2026-12-05
 
+import contextlib
 import copy
 import http.client
 import urllib.parse
@@ -1533,13 +1534,94 @@ class RemoteOptInTests(unittest.TestCase):
         finally:
             self.assertFalse(cli("remote", "--disable")["enabled"])
 
+    @contextlib.contextmanager
+    def fake_tailscale(self, body):
+        """A `tailscale` first on PATH that runs body, a few lines of Python; `wait()` in it hangs until the test ends."""
+        d = Path(tempfile.mkdtemp(prefix="askw-ts-"))
+        (d / "fake.py").write_text(
+            "import os, sys, time\n"
+            "def wait():\n"
+            "    for _ in range(900):\n"
+            "        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'over')):\n"
+            "            break\n"
+            "        time.sleep(0.1)\n" + body, encoding="utf-8")
+        if os.name == "nt":
+            (d / "tailscale.cmd").write_text(f'@"{sys.executable}" "%~dp0fake.py" %*\n', encoding="utf-8")
+        else:
+            (d / "tailscale").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{d / "fake.py"}" "$@"\n', encoding="utf-8")
+            (d / "tailscale").chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": str(d) + os.pathsep + os.environ.get("PATH", "")}):
+            try:
+                yield
+            finally:
+                (d / "over").write_text("", encoding="utf-8")
+                time.sleep(0.3)
+                shutil.rmtree(d, ignore_errors=True)
+
+    LINK = "https://login.tailscale.com/f/serve?node=x"
+    ASKS_FOR_HTTPS = f"print('Serve is not enabled on your tailnet.\\n\\n    {LINK}\\n', flush=True)\nwait()\n"
+
     def test_tailscale_waiting_on_https_reports_the_link(self):
-        wait = ask.subprocess.TimeoutExpired("tailscale", 30, output=b"\n   https://login.tailscale.com/f/serve?node=x\n")
-        with mock.patch.object(ask.shutil, "which", return_value="tailscale"), \
-                mock.patch.object(ask.subprocess, "run", side_effect=wait):
+        with self.fake_tailscale(self.ASKS_FOR_HTTPS):
+            t = time.time()
             with self.assertRaises(ask.AskError) as caught:
                 ask.tailscale("serve", "--bg")
-        self.assertIn("https://login.tailscale.com/f/serve?node=x", str(caught.exception))
+        self.assertIn(self.LINK, str(caught.exception))
+        self.assertLess(time.time() - t, 20)  # as soon as the link shows, not when the command runs out of time
+
+    def test_remote_can_be_the_first_command_on_a_computer(self):
+        for flags in (("--disable",), ("--enable", "--host", "pc.example.ts.net", "--owner", "o@example.com")):
+            with mock.patch.dict(os.environ, {"ASKWRIGHT_HOME": str(self.s.dir / flags[0].strip("-") / "home")}):
+                self.assertTrue(cli("remote", *flags)["ok"])
+
+    def test_tailscale_link_is_the_sign_in_one_and_whole(self):
+        for said in (f"print('see https://tailscale.com/kb/1 or {self.LINK}.', flush=True)",
+                     f"print('open {self.LINK}', file=sys.stderr, flush=True)",
+                     f"sys.stdout.write('open {self.LINK}')\nsys.stdout.flush()"):  # no line end: shown at the limit
+            with self.fake_tailscale(said + "\nwait()\n"), mock.patch.object(ask, "TAILSCALE_WAIT", 5):
+                with self.assertRaises(ask.AskError) as caught:
+                    ask.tailscale("serve", "--bg")
+            self.assertIn(f"open {self.LINK} to turn on", str(caught.exception), said)
+
+    def test_tailscale_that_says_nothing_ends_at_its_limit(self):
+        with self.fake_tailscale("wait()\n"), mock.patch.object(ask, "TAILSCALE_WAIT", 1):
+            with self.assertRaises(ask.AskError) as caught:
+                ask.tailscale("status", "--json")
+        self.assertEqual(str(caught.exception), "tailscale status is waiting on a person")
+
+    def test_tailscale_answers_and_failures_come_through(self):
+        with self.fake_tailscale("print('Available: https://pc.example.ts.net/')\nprint('note', file=sys.stderr)\n"):
+            self.assertEqual(ask.tailscale("serve", "--bg").strip(), "Available: https://pc.example.ts.net/")
+        with self.fake_tailscale("print('no such port', file=sys.stderr)\nsys.exit(3)\n"):
+            with self.assertRaises(ask.AskError) as caught:
+                ask.tailscale("serve", "--bg")
+        self.assertEqual(str(caught.exception), "tailscale serve failed: no such port")
+
+    def test_a_detached_start_says_what_stopped_the_server(self):
+        try:
+            cli("remote", "--enable", "--host", "pc.example.ts.net", "--owner", "o@example.com")
+            (self.s.dir / "server.log").write_text('{"ok": false, "error": "an earlier run"}\n', encoding="utf-8")
+            with self.fake_tailscale(self.ASKS_FOR_HTTPS):
+                for command in (("serve", self.s.dir, "--no-probe"), ("dashboard",)):
+                    code, out = run_cli(*command, "--detach", "--remote", timeout=90)
+                    self.assertEqual((code, out["ok"]), (1, False))
+                    self.assertIn(self.LINK, out["error"], command)
+            with self.fake_tailscale("import subprocess\nsys.exit('certificates are broken')\n"):
+                out = run_cli("serve", self.s.dir, "--no-probe", "--detach", "--remote", timeout=90)[1]
+            self.assertEqual(out["error"], "tailscale serve failed: certificates are broken")
+        finally:
+            cli("remote", "--disable")
+
+    def test_a_server_that_dies_without_a_word_shows_its_own_log_only(self):
+        log = self.s.dir / "server.log"
+        log.write_text('{"ok": false, "error": "an earlier run"}\n', encoding="utf-8")
+        start = log.stat().st_size
+        with open(log, "a", encoding="utf-8") as f:
+            f.write("Traceback: boom\n[1]\n")
+        said = ask.log_since(log, start)
+        self.assertIn("boom", said)
+        self.assertIsNone(ask.refusal_in(said))
+        self.assertEqual(ask.refusal_in(ask.log_since(log, 0))["error"], "an earlier run")
 
     def test_exposure_failure_leaves_nothing_serving(self):
         try:

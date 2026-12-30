@@ -398,9 +398,12 @@ dialog::backdrop { background: var(--backdrop); }
   .top .bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "heading heading" "progress links"; row-gap: .3rem; }
   .progress .counts:not(.solo), .chip kbd { display: none; }
   .chip { padding: 0 .55rem; }
+  .volume input { width: 4rem; }
   .link kbd { display: none; }
   .notice { align-items: flex-start; }
 }
+/* Beside the counter and two chips there is no room for a slider: the mute button stays, the phone has volume keys. */
+@media (max-width: 24rem) { .volume input { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

@@ -47,3 +47,5 @@ jobs:
         run: python -m pip install playwright
       - name: page tests in Chrome with axe-core
         run: python tests/test_page.py
+      - name: visual checks (top bar, dark mode, overview) at four widths
+        run: python tests/test_visual.py

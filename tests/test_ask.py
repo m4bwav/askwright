@@ -1569,6 +1569,20 @@ class RemoteOptInTests(unittest.TestCase):
         self.assertIn(self.LINK, str(caught.exception))
         self.assertLess(time.time() - t, 20)  # as soon as the link shows, not when the command runs out of time
 
+    def test_remote_can_be_the_first_command_on_a_computer(self):
+        for flags in (("--disable",), ("--enable", "--host", "pc.example.ts.net", "--owner", "o@example.com")):
+            with mock.patch.dict(os.environ, {"ASKWRIGHT_HOME": str(self.s.dir / flags[0].strip("-") / "home")}):
+                self.assertTrue(cli("remote", *flags)["ok"])
+
+    def test_tailscale_link_is_the_sign_in_one_and_whole(self):
+        for said in (f"print('see https://tailscale.com/kb/1 or {self.LINK}.', flush=True)",
+                     f"print('open {self.LINK}', file=sys.stderr, flush=True)",
+                     f"sys.stdout.write('open {self.LINK}')\nsys.stdout.flush()"):  # no line end: shown at the limit
+            with self.fake_tailscale(said + "\nwait()\n"), mock.patch.object(ask, "TAILSCALE_WAIT", 5):
+                with self.assertRaises(ask.AskError) as caught:
+                    ask.tailscale("serve", "--bg")
+            self.assertIn(f"open {self.LINK} to turn on", str(caught.exception), said)
+
     def test_tailscale_that_says_nothing_ends_at_its_limit(self):
         with self.fake_tailscale("wait()\n"), mock.patch.object(ask, "TAILSCALE_WAIT", 1):
             with self.assertRaises(ask.AskError) as caught:

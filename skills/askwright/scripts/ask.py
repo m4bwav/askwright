@@ -2306,6 +2306,7 @@ def load_remote():
 
 
 TAILSCALE_WAIT = 30  # seconds for one tailscale command
+TAILSCALE_LINK = re.compile(r"https://login\.tailscale\.com/\S*[^\s.,;:)]")  # where a person signs in or turns HTTPS on
 
 
 def tailscale(*args):
@@ -2316,14 +2317,21 @@ def tailscale(*args):
     if not exe:
         raise AskError("Tailscale is not installed; see references/remote.md")
     p = subprocess.Popen([exe, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, encoding="utf-8", errors="replace", **OWN_CONSOLE)
-    said, link_seen = {"out": [], "err": []}, threading.Event()
+                         **OWN_CONSOLE)
+    said, link_seen = {"out": b"", "err": b""}, threading.Event()
+
+    def heard(name):
+        return said[name].decode("utf-8", "replace").replace("\r\n", "\n")
 
     def listen(name, pipe):
         with pipe:
-            for line in pipe:
-                said[name].append(line)
-                if args[0] == "serve" and "https://login.tailscale.com/" in line:
+            while True:  # by chunk, not by line: a link without a line end counts too
+                chunk = os.read(pipe.fileno(), 65536)
+                if not chunk:
+                    break
+                said[name] += chunk
+                found = args[0] == "serve" and TAILSCALE_LINK.search(heard(name))
+                if found and heard(name)[found.end():]:  # something follows, so the link is whole
                     link_seen.set()
 
     ears = [threading.Thread(target=listen, args=a, daemon=True) for a in (("out", p.stdout), ("err", p.stderr))]
@@ -2335,12 +2343,12 @@ def tailscale(*args):
     if p.poll() is None:  # serve waits on a link while HTTPS certificates are off
         p.kill()
         p.wait()
-        link = re.search(r"https://\S+", "".join(said["out"] + said["err"]))
+        link = TAILSCALE_LINK.search(heard("out") + "\n" + heard("err"))
         raise AskError(f"tailscale {args[0]} is waiting on a person"
                        + (f": open {link.group(0)} to turn on HTTPS certificates, then try again" if link else ""))
     for t in ears:
         t.join(5)
-    out, err = "".join(said["out"]), "".join(said["err"])
+    out, err = heard("out"), heard("err")
     if p.returncode:
         raise AskError(f"tailscale {args[0]} failed: {(err or out).strip()[:300]}")
     return out
@@ -2372,12 +2380,14 @@ def enable_remote(host=None, owner=None):
         found_host, found_owner = tailscale_identity()
         host, owner = host or found_host, owner or found_owner
     people = remote_record().get("people")
+    state_dir().mkdir(parents=True, exist_ok=True)  # this can be the first command on a computer
     write_json_atomic(state_dir() / "remote.json", {"enabled": True, "host": host, "owner": owner,
                                                     "people": people if isinstance(people, list) else []})
 
 
 def disable_remote():
     """Off, keeping the names and the people: load_remote() is None for a record that is already off."""
+    state_dir().mkdir(parents=True, exist_ok=True)
     write_json_atomic(state_dir() / "remote.json", dict(remote_record(), enabled=False))
 
 

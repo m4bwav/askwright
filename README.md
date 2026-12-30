@@ -49,6 +49,8 @@ In Claude Code:
     /plugin marketplace add m4bwav/askwright
     /plugin install askwright@askwright
 
+Google Antigravity: `agy plugin install https://github.com/m4bwav/askwright`. It converts the hooks too, but they are written for Claude Code and untested there.
+
 As a plain skill for any agent that reads Agent Skills (Copilot, Codex, Cursor and others), clone the repository
 and link `skills/askwright` into the agent's skills folder:
 

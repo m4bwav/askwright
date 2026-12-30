@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover
 
 FIX = ROOT / "tests" / "fixtures"
 SHOTS = Path(os.environ.get("ASKW_SHOTS") or ROOT / "tests" / "screenshots")
-WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "phone": (390, 844), "small": (340, 700)}
+WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "wide-phone": (484, 860), "phone": (390, 844), "small": (340, 700)}
 LONG = "Director 0.14.0 wave limit and dual switch playtest review for the Workshop build"
 _pw = _browser = _why = None
 _home = _env = None

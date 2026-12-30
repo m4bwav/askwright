@@ -28,7 +28,8 @@ except ImportError:  # pragma: no cover
 
 FIX = ROOT / "tests" / "fixtures"
 SHOTS = Path(os.environ.get("ASKW_SHOTS") or ROOT / "tests" / "screenshots")
-WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "phone": (390, 844), "small": (340, 700)}
+WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "tablet": (768, 1024), "half-window": (645, 860),
+          "wide-phone": (484, 860), "phone": (390, 844), "small": (340, 700)}
 LONG = "Director 0.14.0 wave limit and dual switch playtest review for the Workshop build"
 _pw = _browser = _why = None
 _home = _env = None
@@ -80,6 +81,8 @@ TOPBAR = """() => {
     pillsOneLine: pills.every(p => Math.abs(p.top - pills[0].top) < 1 && p.height < 34),
     chipTops: [...new Set(chips.map(c => Math.round(c.top)))],
     chipHeights: [...new Set(chips.map(c => Math.round(c.height)))],
+    titleWidth: title.clientWidth,
+    overlap: Math.max(...pills.map(p => p.right)) - document.querySelector('#top-links').firstElementChild.getBoundingClientRect().left,
     rightmost: Math.max(...chips.map(c => c.right), ...pills.map(p => p.right)),
     vw: document.documentElement.clientWidth,
     pageScrollX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -150,6 +153,11 @@ class VisualCase(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errs, [], "%s: console errors" % name))
         return p
 
+    def unanswered(self):
+        """Forget the answers of the round before: the page opens at the first open question, and not every one has options."""
+        for f in self.dir.glob("answers*.json*"):
+            f.unlink()
+
     def shot(self, p, label, clip_top=False):
         path = SHOTS / (label + ".png")
         if clip_top:
@@ -161,6 +169,7 @@ class VisualCase(unittest.TestCase):
     def test_top_bar_one_clean_row(self):
         for name in WIDTHS:
             with self.subTest(width=name):
+                self.unanswered()
                 p = self.page(name)
                 p.goto(self.url)
                 p.wait_for_selector("[data-q]")
@@ -171,11 +180,14 @@ class VisualCase(unittest.TestCase):
                 self.shot(p, "question-" + name)
                 self.assertTrue(got["titleOneLine"], got)
                 self.assertEqual(got["titleHover"], LONG)
+                self.assertGreater(got["titleWidth"], 60, "the title is squeezed out and the counter lies over the menu: %s" % got)
                 self.assertTrue(got["pillsOneLine"], got)
                 self.assertEqual(len(got["chipTops"]), 1, "chips on different rows or baselines: %s" % got)
                 self.assertEqual(len(got["chipHeights"]), 1, "chips of different heights: %s" % got)
                 self.assertLessEqual(got["rightmost"], got["vw"], got)
                 self.assertFalse(got["pageScrollX"], got)
+                self.assertGreater(p.locator("#volume").bounding_box()["width"], 0)   # the bar at its fullest: a clip on screen
+                self.assertLess(got["overlap"], 0, "the counter lies under the links: %s" % got)
                 if name in ("desktop", "laptop"):
                     self.assertLess(got["height"], 70, "the top bar is more than one row: %s" % got)
 
@@ -273,6 +285,7 @@ class VisualCase(unittest.TestCase):
         for name in ("desktop", "phone"):
             for scheme in ("light", "dark"):
                 with self.subTest(width=name, scheme=scheme):
+                    self.unanswered()
                     p = self.page(name, scheme)
                     p.goto(self.url)
                     p.wait_for_selector("[data-q]")

@@ -130,20 +130,29 @@ def write_json_atomic(path, obj):
     raise AskError(f"could not replace {path.name}; is it open in another program?")
 
 
-def load_answers(d):
+def load_kept(path, empty):
+    """A file with a person's answers. Only a missing one is empty: the next answer would replace a damaged one."""
     try:
-        a = json.loads((Path(d) / "answers.json").read_text(encoding="utf-8"))
-        if isinstance(a, dict) and isinstance(a.get("answers"), dict):
-            return a
-    except (FileNotFoundError, ValueError):
-        pass
-    return {"askwright": 1, "rev": 0, "answers": {}}
+        raw = path.read_bytes()
+        got = json.loads(raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"))
+        if not isinstance(got, dict) or any(
+                not isinstance(got.get(k, v), type(v)) for k, v in empty.items() if isinstance(v, (dict, list))):
+            raise ValueError("it does not hold what it should")
+    except FileNotFoundError:
+        return empty
+    except ValueError as e:
+        raise AskError(f"cannot read {path} ({e}); nothing was changed. Repair it, or move it away to start without it")
+    return {**empty, **got}
+
+
+def load_answers(d):
+    return load_kept(Path(d) / "answers.json", {"askwright": 1, "rev": 0, "answers": {}})
 
 
 def load_events(d):
     out = []
     try:
-        for line in (Path(d) / "events.jsonl").read_text(encoding="utf-8").splitlines():
+        for line in (Path(d) / "events.jsonl").read_text(encoding="utf-8-sig", errors="replace").split("\n"):
             try:
                 out.append(json.loads(line))
             except ValueError:
@@ -155,8 +164,12 @@ def load_events(d):
 
 def append_event(d, ev):
     ev = dict({"t": now()}, **ev)
-    with open(Path(d) / "events.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+    line = (json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8", "replace")
+    with open(Path(d) / "events.jsonl", "a+b") as f:
+        if f.seek(0, 2):  # after a crash or an edit the last line may have no end; two events would become one
+            f.seek(-1, 2)
+            line = line if f.read(1) == b"\n" else b"\n" + line
+        f.write(line)
 
 
 def state_dir():
@@ -1437,13 +1450,7 @@ def is_study(data):
 
 
 def load_results(d):
-    try:
-        r = json.loads((Path(d) / "results.json").read_text(encoding="utf-8"))
-        if isinstance(r, dict) and isinstance(r.get("attempts"), list):
-            return r
-    except (FileNotFoundError, ValueError):
-        pass
-    return {"askwright": 1, "attempts": []}
+    return load_kept(Path(d) / "results.json", {"askwright": 1, "attempts": []})
 
 
 def new_attempt(res):
@@ -2865,7 +2872,10 @@ class Handler(BaseHTTPRequestHandler):
                 except AskError as e:
                     return self.fail(404, str(e))
             if path == "/api/set" and not getattr(self.ctx, "dashboard", False):
-                out = page_set(self.ctx, remote=self.limited)
+                try:
+                    out = page_set(self.ctx, remote=self.limited)
+                except AskError as e:  # damaged answers: say so, never show the questions as unanswered
+                    return self.fail(500, "the saved answers cannot be read" if self.limited else str(e))
                 if self.limited:
                     out["owner"] = self.is_owner()  # the owner's own device may continue the agent
                 return self.send_json(200, out)
@@ -3061,10 +3071,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, open_in_vscode(self.ctx.set_dir, payload.get("prompt")))
             except AskError as e:
                 return self.fail(400, str(e))
-        if path == "/api/answer":
-            return self.answer(payload)
-        if path in ("/api/submit", "/api/retake"):
-            return self.study_step(path == "/api/submit")
+        if path in ("/api/answer", "/api/submit", "/api/retake"):
+            try:
+                return self.answer(payload) if path == "/api/answer" else self.study_step(path == "/api/submit")
+            except AskError as e:
+                return self.fail(500, "the saved answers cannot be read" if self.limited else str(e))
         if path == "/api/event":
             if payload.get("type") not in EVENT_TYPES:
                 return self.fail(400, "unknown event type")
@@ -3171,9 +3182,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "review": study_review(data, cur)})
             if not cur.get("submitted"):
                 return self.fail(409, "submit this attempt before starting another")
+            ans = load_answers(d)  # before anything is written: a damaged file stops here
             nxt = new_attempt(res)
             write_json_atomic(d / "results.json", res)
-            ans = load_answers(d)
             ans["rev"] = ans.get("rev", 0) + 1
             ans["answers"] = {}
             write_json_atomic(d / "answers.json", ans)
@@ -4421,8 +4432,11 @@ def cmd_sweep(a):
     rows = [r for r in rows if not r.get("gone")]
     piles = {"used": [], "check": [], "todo": [], "fresh": []}
     for r in rows:
-        ev = sweep_evidence(Path(r["set"]), r["data"], r["last_answer_at"])
-        st = summarize(r["set"], check_server=False)
+        try:
+            ev = sweep_evidence(Path(r["set"]), r["data"], r["last_answer_at"])
+            st = summarize(r["set"], check_server=False)
+        except AskError as e:  # one damaged set must not hide the others
+            ev, st = [{"kind": "damaged", "detail": str(e)}], dict.fromkeys(("answered", "unsure", "note_only", "stale"), [])
         pile = ("used" if any(e["kind"] == "closed" for e in ev) else "fresh" if r["waiting_days"] < a.min_days
                 else "check" if ev else "todo")
         piles[pile].append({"set": r["set"], "title": r["title"], "project": sweep_group(r["data"])[0],
@@ -4473,7 +4487,11 @@ def pending_sets(cwd=None):
             proj = project_of(data)
             if cwd and not inside(cwd, wd) and not (proj and proj["path"] and inside(cwd, proj["path"])):
                 continue
-            st = summarize(d, check_server=False)
+            try:
+                st = summarize(d, check_server=False)
+            except AskError as e:  # answered, then damaged: say so, or nobody hears that these answers wait
+                rows.append({"set": str(d), "title": data.get("title"), "answered_at": mark[1], "error": str(e)})
+                continue
             prompt = next_prompt_path(d, data)
             rows.append({"set": str(d), "title": data.get("title"), "answered_at": mark[1],
                          "answered": len(st["answered"]), "open": st["open"], "working_dir": wd,
@@ -4538,7 +4556,8 @@ def cmd_pending(a):
     warn = stale_warning(sweep_rows())
     if not rows and not warn and not waits:
         return emit({}, 0)
-    lines = [f'- "{r["title"]}" in {r["set"]}: {r["answered"]} answered of {r["open"]}' for r in rows]
+    lines = [f'- "{r["title"]}" in {r["set"]}: ' + (r.get("error") or f'{r["answered"]} answered of {r["open"]}')
+             for r in rows]
     text = (warn + "\n" if warn else "") + ((
         "askwright: these question sets were answered and no session has picked them up:\n" + "\n".join(lines)
         + "\nTell the user. Read one with ask.py read if it belongs to this task. ") if rows else

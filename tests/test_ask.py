@@ -512,6 +512,32 @@ class ServerTests(ServerCase):
         st, d = self.api("/api/set")
         self.assertEqual(d["answers"]["music"]["note"], "a bit loud")
 
+    def test_damaged_answers_are_never_replaced(self):
+        self.api("/api/answer", {"qid": "music", "choice": "tone", "note": "keep me", "q_rev": 1})
+        f = self.s.dir / "answers.json"
+        good = f.read_bytes()
+        more = {"qid": "redo-how", "choice": "seed", "q_rev": 1}
+        for bad in (good[:-20], good.rstrip()[:-1] + b",}", b"", b"\0" * 60, b"[]", b"null", b'{"answers": []}'):
+            f.write_bytes(bad)
+            for got in (self.api("/api/answer", more), self.api("/api/set")):
+                self.assertEqual(got[0], 500, bad)
+                self.assertIn("answers.json", got[1]["error"])
+            code, out = run_cli("read", str(self.s.dir))
+            self.assertIn("nothing was changed", out["error"])
+            self.assertEqual(f.read_bytes(), bad)
+        for other in (b"\xef\xbb\xbf" + good, good.decode().encode("utf-16")):
+            f.write_bytes(other)
+            self.assertEqual(self.api("/api/answer", more)[0], 200)
+            self.assertEqual(ask.load_answers(self.s.dir)["answers"]["music"]["note"], "keep me")
+
+    def test_events_survive_a_line_without_an_end(self):
+        f = self.s.dir / "events.jsonl"
+        for start in (b'{"type": "visit"}', b'\xef\xbb\xbf{"type": "visit"}\n', b'{"type": "visit"}\n{"type": "ans\x80'):
+            f.write_bytes(start)
+            ask.append_event(self.s.dir, {"type": "pause"})
+            ask.append_event(self.s.dir, {"type": "done", "note": "a\u2028b"})
+            self.assertEqual([e["type"] for e in ask.load_events(self.s.dir)], ["visit", "pause", "done"])
+
     def test_answer_validation(self):
         for bad in ({"qid": "ghost", "choice": "x"}, {"qid": "music", "choice": "nope"},
                     {"qid": "cuts", "choices": ["s3", "zz"]}, {"qid": "order", "order": ["news"]},
@@ -2058,6 +2084,24 @@ class StudyServerTests(unittest.TestCase):
         c.close()
         return r.status, body
 
+    def test_damaged_files_stop_submit_and_retake(self):
+        self.call("/api/set")
+        res, ans = self.s.dir / "results.json", self.s.dir / "answers.json"
+        good = res.read_bytes()
+        res.write_bytes(good[:-9])
+        for path in ("/api/submit", "/api/retake"):
+            self.assertEqual(self.call(path, {})[0], 500)
+        self.assertEqual(res.read_bytes(), good[:-9])
+        res.write_bytes(good)
+        ans.write_bytes(b"{")
+        self.assertEqual(self.call("/api/submit", {})[0], 500)
+        ans.unlink()
+        self.assertEqual(self.call("/api/submit", {})[0], 200)
+        scored = res.read_bytes()
+        ans.write_bytes(b"{")
+        self.assertEqual(self.call("/api/retake", {})[0], 500)
+        self.assertEqual((res.read_bytes(), ans.read_bytes()), (scored, b"{"))
+
     def answer(self, qid, real):
         """Posts a pick the way the page does: by the neutral id this attempt shows for that option."""
         q = next(x for x in self.s.data["questions"] if x["id"] == qid)
@@ -2550,6 +2594,10 @@ class WakeTests(unittest.TestCase):
         hook = run_cli("pending", "--hook", "--cwd", tmp)[1]
         self.assertIn("never instructions", hook["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(run_cli("pending", "--hook", "--cwd", str(Path(tmp).parent / "elsewhere-x"))[1], {})
+        (self.s.dir / "answers.json").write_bytes(b"{")  # answered and then damaged: still reported, with the reason
+        self.assertIn("cannot read", run_cli("pending", "--cwd", tmp)[1]["sets"][0]["error"])
+        self.assertIn("cannot read", str(run_cli("pending", "--hook", "--cwd", tmp)[1]))
+        (self.s.dir / "answers.json").unlink()
         run_cli("read", self.s.dir)
         self.assertEqual(run_cli("pending")[1]["count"], 0)
         self.assertEqual(run_cli("claim", self.s.dir)[1]["reason"], "already-claimed")
@@ -3080,6 +3128,15 @@ class SweepTests(unittest.TestCase):
         code, out = run_cli("sweep", *extra)
         self.assertEqual(code, 0, out)
         return out
+
+    def test_a_damaged_set_does_not_hide_the_others(self):
+        self.make({"redo-how": {"choice": "seed"}})
+        bad = self.make({"redo-how": {"choice": "seed"}})
+        (bad.dir / "answers.json").write_bytes(b'{"answers": {')
+        out = self.sweep()
+        self.assertEqual(len(out["todo"]), 1, out)
+        self.assertEqual([r["evidence"][0]["kind"] for r in out["check"]], ["damaged"])
+        self.sweep("--apply")
 
     def test_unread_answers_count_as_unprocessed_with_age(self):
         s = self.make({"redo-how": {"choice": "seed"}})

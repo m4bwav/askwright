@@ -28,7 +28,8 @@ except ImportError:  # pragma: no cover
 
 FIX = ROOT / "tests" / "fixtures"
 SHOTS = Path(os.environ.get("ASKW_SHOTS") or ROOT / "tests" / "screenshots")
-WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "wide-phone": (484, 860), "phone": (390, 844), "small": (340, 700)}
+WIDTHS = {"desktop": (1280, 860), "laptop": (1000, 760), "tablet": (768, 1024), "half-window": (645, 860),
+          "wide-phone": (484, 860), "phone": (390, 844), "small": (340, 700)}
 LONG = "Director 0.14.0 wave limit and dual switch playtest review for the Workshop build"
 _pw = _browser = _why = None
 _home = _env = None
@@ -80,6 +81,7 @@ TOPBAR = """() => {
     pillsOneLine: pills.every(p => Math.abs(p.top - pills[0].top) < 1 && p.height < 34),
     chipTops: [...new Set(chips.map(c => Math.round(c.top)))],
     chipHeights: [...new Set(chips.map(c => Math.round(c.height)))],
+    titleWidth: title.clientWidth,
     overlap: Math.max(...pills.map(p => p.right)) - document.querySelector('#top-links').firstElementChild.getBoundingClientRect().left,
     rightmost: Math.max(...chips.map(c => c.right), ...pills.map(p => p.right)),
     vw: document.documentElement.clientWidth,
@@ -178,6 +180,7 @@ class VisualCase(unittest.TestCase):
                 self.shot(p, "question-" + name)
                 self.assertTrue(got["titleOneLine"], got)
                 self.assertEqual(got["titleHover"], LONG)
+                self.assertGreater(got["titleWidth"], 60, "the title is squeezed out and the counter lies over the menu: %s" % got)
                 self.assertTrue(got["pillsOneLine"], got)
                 self.assertEqual(len(got["chipTops"]), 1, "chips on different rows or baselines: %s" % got)
                 self.assertEqual(len(got["chipHeights"]), 1, "chips of different heights: %s" % got)

@@ -2077,9 +2077,9 @@
   $("#btn-copy").addEventListener("click", () => { $("#more").open = false; copyPrompt(); });
   askNotify.control($("#btn-notify"), (text) => toast(text, true));
   // Narrow screens: the secondary links move into the More menu (same elements, so ids and handlers stay).
-  // On a phone the Show answered toggle goes into the menu as well.
+  // Below 56rem (phones, tablets, half a screen) the Show answered toggle goes into the menu as well.
   const narrow = window.matchMedia("(max-width: 70rem)");
-  const phone = window.matchMedia("(max-width: 40rem)");
+  const phone = window.matchMedia("(max-width: 56rem)");
   const placeLinks = () => {
     const nav = $("#top-links"), menu = $("#more-menu"), more = $("#more");
     for (const el of document.querySelectorAll(".chip.secondary, .chip.phone-secondary")) {

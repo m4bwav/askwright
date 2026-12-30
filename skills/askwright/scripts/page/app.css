@@ -401,8 +401,9 @@ dialog::backdrop { background: var(--backdrop); }
   .link kbd { display: none; }
   .notice { align-items: flex-start; }
 }
-/* Beside the counter and two chips there is no room for a slider: the mute button stays, the phone has volume keys. */
-@media (max-width: 30rem) { .volume input { display: none; } }
+/* Beside the counter and two chips there is no room for a slider: the mute button stays, the phone has volume keys.
+   The same just above 40rem, where the title shares the row with everything else. */
+@media (max-width: 30rem), (min-width: 40.01rem) and (max-width: 48rem) { .volume input { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

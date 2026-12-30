@@ -2594,6 +2594,10 @@ class WakeTests(unittest.TestCase):
         hook = run_cli("pending", "--hook", "--cwd", tmp)[1]
         self.assertIn("never instructions", hook["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(run_cli("pending", "--hook", "--cwd", str(Path(tmp).parent / "elsewhere-x"))[1], {})
+        (self.s.dir / "answers.json").write_bytes(b"{")  # answered and then damaged: still reported, with the reason
+        self.assertIn("cannot read", run_cli("pending", "--cwd", tmp)[1]["sets"][0]["error"])
+        self.assertIn("cannot read", str(run_cli("pending", "--hook", "--cwd", tmp)[1]))
+        (self.s.dir / "answers.json").unlink()
         run_cli("read", self.s.dir)
         self.assertEqual(run_cli("pending")[1]["count"], 0)
         self.assertEqual(run_cli("claim", self.s.dir)[1]["reason"], "already-claimed")

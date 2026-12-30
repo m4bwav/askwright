@@ -4487,7 +4487,11 @@ def pending_sets(cwd=None):
             proj = project_of(data)
             if cwd and not inside(cwd, wd) and not (proj and proj["path"] and inside(cwd, proj["path"])):
                 continue
-            st = summarize(d, check_server=False)
+            try:
+                st = summarize(d, check_server=False)
+            except AskError as e:  # answered, then damaged: say so, or nobody hears that these answers wait
+                rows.append({"set": str(d), "title": data.get("title"), "answered_at": mark[1], "error": str(e)})
+                continue
             prompt = next_prompt_path(d, data)
             rows.append({"set": str(d), "title": data.get("title"), "answered_at": mark[1],
                          "answered": len(st["answered"]), "open": st["open"], "working_dir": wd,
@@ -4552,7 +4556,8 @@ def cmd_pending(a):
     warn = stale_warning(sweep_rows())
     if not rows and not warn and not waits:
         return emit({}, 0)
-    lines = [f'- "{r["title"]}" in {r["set"]}: {r["answered"]} answered of {r["open"]}' for r in rows]
+    lines = [f'- "{r["title"]}" in {r["set"]}: ' + (r.get("error") or f'{r["answered"]} answered of {r["open"]}')
+             for r in rows]
     text = (warn + "\n" if warn else "") + ((
         "askwright: these question sets were answered and no session has picked them up:\n" + "\n".join(lines)
         + "\nTell the user. Read one with ask.py read if it belongs to this task. ") if rows else

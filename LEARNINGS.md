@@ -8,11 +8,11 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ### L-034 · 2026-12-26 · `serve --remote` can be refused although remote mode is on `remote-serve-needs-admin`
 - Trigger: `ask.py remote` said enabled, then `serve <set> --detach --remote` ended with "the server exited" and, in its log, `tailscale serve failed: ... 401 Unauthorized: must be a Windows local admin to serve a path or Unix socket`.
-- Hypothesis: that computer already shared two folders through Tailscale Serve. The command sends the whole serve configuration, so Windows asks for an administrator even though askwright only adds a proxy entry. Not tested with the folder entries removed.
-- Rule: on this error serve the set without `--remote`, say that the page opens only at the computer, and offer an answer in chat for someone on a phone. Do not raise rights or remove the other entries to get round it.
-- Evidence: the error text above; `tailscale serve status` listed two folder entries; the same set served at once without `--remote`.
+- Hypothesis: that computer already shared two folders through Tailscale Serve. The command sends the whole serve configuration, so Windows asks for an administrator even though askwright only adds a proxy entry. Not tested with the folder entries removed. Up to 0.68.3 this also hit a port whose entry was there already, and `dashboard --remote` had stopped the local inbox before it was refused; since 0.68.4 an entry that is there is used as it is.
+- Rule: on this error look at `tailscale serve status`. A port that already proxies to the same port here works without an administrator: `serve <set> --own --port <that port> --detach --remote`, one set at a time. Give the person the one command the error names, to run once as administrator. With neither, serve the set without `--remote` and say that the page opens only at the computer. Do not raise rights or remove the other entries to get round it.
+- Evidence: the error text above; `tailscale serve status` listed two folder entries; the same set served at once without `--remote`. 2026-12-31: a set on a port with an entry answered over HTTPS from 0.68.4, and a port without one was refused with the inbox still up.
 - Scope: environment
-- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-12-26
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-31
 
 ### L-033 · 2026-12-23 · Check at the source that an option can do what it says `option-does-what-it-says`
 - Trigger: a question offered a step that could not be undone and said what it would achieve. The person chose it. Only then did the agent read the documentation of the service, which says that the step does not have that effect. The answer had to be held and the question asked again.

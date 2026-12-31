@@ -2354,6 +2354,32 @@ def tailscale(*args):
     return out
 
 
+def exposed(port):
+    """Whether Tailscale Serve already sends this port, and nothing else on it, to the same port here."""
+    try:
+        st = json.loads(tailscale("serve", "status", "--json") or "{}")
+        web = [(at, w.get("Handlers")) for at, w in (st.get("Web") or {}).items() if at.endswith(f":{port}")]
+        public = any(on for at, on in (st.get("AllowFunnel") or {}).items() if at.endswith(f":{port}"))
+    except (AskError, OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return False  # not known: the serve command itself says what is wrong
+    return not public and len(web) == 1 and web[0][1] == {"/": {"Proxy": f"http://127.0.0.1:{port}"}}
+
+
+def expose(port):
+    """The Tailscale Serve entry for a port, made only when it is missing. While any entry shares a folder, Tailscale
+    on Windows lets nobody but an administrator change the list, even to write an entry that is there already."""
+    if exposed(port):
+        return
+    args = ("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+    try:
+        tailscale(*args)
+    except AskError as e:
+        if "local admin" not in str(e):
+            raise
+        raise AskError(f"{e}. A person runs this once in a terminal opened as administrator, then try again: "
+                       f"tailscale {' '.join(args)}") from None
+
+
 def tailscale_identity():
     st = json.loads(tailscale("status", "--json"))
     me = st.get("Self") or {}
@@ -2415,7 +2441,7 @@ def switch_hub_remote(srv, on):
         rec, was_on = remote_record(), bool(load_remote())
         enable_remote(rec.get("host"), rec.get("owner"))
         try:
-            tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+            expose(port)
         except (AskError, OSError, subprocess.SubprocessError):
             if not was_on:  # Tailscale refused: the opt-in this switch just wrote goes back off, as the page shows
                 disable_remote()
@@ -3570,7 +3596,7 @@ def detach(a):
     else:
         proc = subprocess.Popen(cmd, start_new_session=True, **kw)
     log.close()
-    wait = 30 + (TAILSCALE_WAIT + 10 if a.remote else 0)  # the child's own wait for tailscale has to end first
+    wait = 30 + (2 * TAILSCALE_WAIT + 10 if a.remote else 0)  # the child's own waits for tailscale have to end first
     deadline = time.time() + wait
     while time.time() < deadline:
         info = server_info(d, check=False)
@@ -3628,6 +3654,12 @@ def cmd_dashboard(a):
             return show_existing(info, a.open)
         if info.get("remote_url") and load_remote():
             a.remote = True  # a newer script replaces a remote hub with a remote hub
+        elif a.remote:  # a refusal comes while the local inbox still runs, so that nobody loses it
+            try:
+                expose(a.port or info["port"])
+            except (AskError, OSError, subprocess.SubprocessError) as e:
+                return emit({"ok": False, "error": str(e), "note": "the inbox still runs, on this computer only",
+                             "url": info["url"]})
         stop_quietly(d)  # older than this script, so missing routes for newer page files; or going remote
         info = server_info(d, check=False)
     if a.detach:
@@ -3712,7 +3744,7 @@ def run_server(srv, d, warns, open_browser):
             cfg = load_remote()
             if not cfg:
                 raise AskError("remote mode is off")
-            tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}")
+            expose(port)
             info["remote_url"] = f"https://{cfg['host']}:{port}/"
             info["remote_people"] = [cfg["owner"].casefold()] if dashboard else remote_people(cfg, srv.remote_people)
         except (AskError, OSError, subprocess.SubprocessError) as e:

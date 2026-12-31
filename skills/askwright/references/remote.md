@@ -19,6 +19,9 @@ must be awake; a page that cannot be reached loses nothing.
    name and the private network's name on the public certificate ledger, so rename the computer first if its name is
    sensitive. If this was missed, `ask.py serve --remote` reports the link to turn it on.
 3. The agent runs `ask.py remote --enable`, which finds this computer's name and the owner's login.
+   On Windows, when Tailscale Serve also shares a folder, only an administrator may change its list. The owner then
+   runs the one command the error names, once, in a terminal opened as administrator; the entry stays, and later
+   starts use it as it is.
 4. For a second person: they install Tailscale and sign in, the owner shares this computer with them from the
    Tailscale admin page, they accept, and the agent runs `ask.py remote --add-person their-login`.
 

@@ -1387,7 +1387,8 @@ class RemoteHubTests(RemoteCase):
         shown = em.call_args_list[0][0][0]
         self.assertEqual(shown["remote_url"], "https://%s:%d/" % (self.HOST, port))
         self.assertEqual(shown["remote_people"], [self.OWNER])
-        self.assertEqual(calls[0], ("serve", "--bg", "--https=%d" % port, "http://127.0.0.1:%d" % port))
+        self.assertEqual(calls[:2], [("serve", "status", "--json"),
+                                     ("serve", "--bg", "--https=%d" % port, "http://127.0.0.1:%d" % port)])
         self.assertEqual(calls[-1], ("serve", "--https=%d" % port, "off"))  # stopping removes the proxy entry
 
 
@@ -1622,6 +1623,70 @@ class RemoteOptInTests(unittest.TestCase):
         self.assertIn("boom", said)
         self.assertIsNone(ask.refusal_in(said))
         self.assertEqual(ask.refusal_in(ask.log_since(log, 0))["error"], "an earlier run")
+
+    @staticmethod
+    def serve_list(port, proxy=None, handlers=None, **more):
+        at = "pc.example.ts.net:%d" % port
+        return json.dumps(dict({"TCP": {str(port): {"HTTPS": True}}, "Web": {
+            "pc.example.ts.net:8444": {"Handlers": {"/": {"Path": "/srv/files"}}},
+            at: {"Handlers": handlers or {"/": {"Proxy": proxy or "http://127.0.0.1:%d" % port}}}}}, **more))
+
+    def exposing(self, port, listed, refusal=None):
+        """expose(port) with that Serve list; the calls it made."""
+        calls = []
+
+        def fake(*args):
+            calls.append(args)
+            if args[1] == "status":
+                if isinstance(listed, Exception):
+                    raise listed
+                return listed
+            if refusal:
+                raise ask.AskError(refusal)
+            return ""
+        with mock.patch.object(ask, "tailscale", side_effect=fake):
+            ask.expose(port)
+        return calls
+
+    def test_a_serve_entry_that_is_there_is_not_written_again(self):
+        self.assertEqual(self.exposing(4000, self.serve_list(4000), "must be a Windows local admin"),
+                         [("serve", "status", "--json")])
+
+    def test_a_missing_or_other_serve_entry_is_written(self):
+        write = ("serve", "--bg", "--https=4000", "http://127.0.0.1:4000")
+        for listed in ("", "{}", "null", "[]", "not json", ask.AskError("tailscale serve failed: x"),
+                       self.serve_list(14000),  # a port that only ends in the same digits
+                       self.serve_list(4000, proxy="http://127.0.0.1:4001"),
+                       self.serve_list(4000, handlers={"/": {"Path": "/srv"}}),
+                       self.serve_list(4000, handlers={"/": {"Proxy": "http://127.0.0.1:4000"}, "/x": {"Path": "/x"}}),
+                       self.serve_list(4000, AllowFunnel={"pc.example.ts.net:4000": True})):
+            self.assertEqual(self.exposing(4000, listed)[-1], write, str(listed))
+
+    def test_a_refusal_for_want_of_an_administrator_names_the_command(self):
+        with self.assertRaises(ask.AskError) as caught:
+            self.exposing(4000, "{}", "tailscale serve failed: 401 Unauthorized: must be a Windows local admin to serve")
+        self.assertIn("tailscale serve --bg --https=4000 http://127.0.0.1:4000", str(caught.exception))
+        self.assertIn("administrator", str(caught.exception))
+        with self.assertRaises(ask.AskError) as caught:
+            self.exposing(4000, "{}", "tailscale serve failed: no certificates")
+        self.assertEqual(str(caught.exception), "tailscale serve failed: no certificates")
+
+    def test_a_refused_remote_start_leaves_the_local_inbox_running(self):
+        info = {"alive": True, "version": ask.VERSION, "port": 4000, "url": "http://127.0.0.1:4000/"}
+        a = mock.Mock(stop=False, remote=True, port=None, detach=True, open=False)
+        with mock.patch.object(ask, "load_remote", return_value={"enabled": True}), \
+                mock.patch.object(ask, "server_info", return_value=info), \
+                mock.patch.object(ask, "tailscale", side_effect=ask.AskError("refused")), \
+                mock.patch.object(ask, "stop_quietly") as stop, mock.patch.object(ask, "detach") as start, \
+                mock.patch.object(ask, "emit", side_effect=lambda out: out):
+            out = ask.cmd_dashboard(a)
+            self.assertEqual((out["ok"], out["error"], out["url"]), (False, "refused", info["url"]))
+            stop.assert_not_called()
+            start.assert_not_called()
+            with mock.patch.object(ask, "tailscale", return_value=self.serve_list(4000)):
+                ask.cmd_dashboard(a)
+            stop.assert_called_once()
+            start.assert_called_once()
 
     def test_exposure_failure_leaves_nothing_serving(self):
         try:

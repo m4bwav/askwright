@@ -14,12 +14,14 @@ every question page is as good as the best one, instead of whatever the agent im
 - One question per screen: the project, the question, why it matters and what to look or listen for, with
   "Play from 6.0 s" buttons for times. Answered questions leave the line; it ends on a check-your-answers screen.
 - Video, audio and images, side-by-side takes shown as "Left" and "Right" until you pick, galleries for image-heavy
-  questions, a listen bench for voices and sounds. Click a picture or a Pick button to choose.
+  questions, a listen bench for voices and sounds. Click a picture or a Pick button to choose; the button in a
+  picture's corner opens it in the full window.
+- Pixel questions: mark exact pixels with named brushes, or edit the picture and send it back.
 - The agent's guess under the options (an unsure one waits behind "Show my guess"); nothing is pre-selected.
   One "Other answers" menu on every question ("Not sure, ask me later", "Something else", "Question irrelevant or obsolete", "Won't answer"), and a note box that takes screenshots.
 - Keys for everything, light and dark themes, WCAG 2.2 AA, no network access. Every change saves at once.
 
-Every feature with screenshots: [the wiki](https://github.com/m4bwav/askwright/wiki).
+Every feature: [the wiki](https://github.com/m4bwav/askwright/wiki).
 
 ## Study mode: quizzes that teach
 
@@ -99,7 +101,7 @@ installed it will write a set and serve it. By hand:
 
 ## Documentation
 
-The [wiki](https://github.com/m4bwav/askwright/wiki) has every command, lint rule, recipe and an FAQ;
+The [wiki](https://github.com/m4bwav/askwright/wiki) has the commands with real output, the lint rules, recipes and an FAQ;
 [schema.md](skills/askwright/references/schema.md) lists every field.
 
 ## Continuing the agent
@@ -132,7 +134,17 @@ Details: [Dashboard and projects](https://github.com/m4bwav/askwright/wiki/Dashb
 
 ## ask.py
 
-Run `ask.py --help`; every command with its real output is on [the wiki](https://github.com/m4bwav/askwright/wiki).
+Run `ask.py --help` for the whole list. Beside the quick start above, these do a job of their own:
+
+| Commands | What they do |
+|---|---|
+| `picks build`, `picks export` | turn a folder of candidate images into questions, and the answers into a `picks.json` |
+| `gh-post`, `gh-pull`, `gh-reply`, `gh-applied`, `gh-answers` | ask and answer in a comment on a GitHub issue or pull request |
+| `pending`, `sweep`, `consume`, `dismiss` | find answers no agent has used yet, and clear them |
+| `pixels` | write the marked pixels of an answer as PNG masks |
+| `templates`, `project`, `shortcut` | reusable question sets, project records, a desktop icon |
+
+The main ones, with their real output: [Commands](https://github.com/m4bwav/askwright/wiki/Commands).
 
 ## Works with
 

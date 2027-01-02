@@ -138,8 +138,9 @@ Report in one or two lines before acting: "6 answered, 1 note only (g08-arrow), 
 
 - After acting on answers: `ask.py close <set> <qid>`, then `ask.py consume <set> --by <session> --note <use>`.
   Sweep of unused answers: [references/sweep.md](references/sweep.md).
-- A new round (rerolled takes, a follow-up): `ask.py add <set> <questions.json>` (it lints; never hand-edit questions.json); give each new question
-  `supersedes: "<old id>"` and the old one is marked superseded. Never leave a replaced question open.
+- New round: find the source of each point of the last note ([rounds](references/writing-questions.md#rounds)), then
+  `ask.py add <set> <file>` (never hand-edit questions.json), each question with `supersedes: "<old id>"` (closes the
+  old one).
 - `ask.py close <set> <qid> --withdrawn "<reason>"` for a question that no longer matters or settled in chat.
 - `ask.py stop <set>` when the set is finished.
 

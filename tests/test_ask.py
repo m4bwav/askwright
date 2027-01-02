@@ -2436,7 +2436,7 @@ class ProjectAndListenTests(unittest.TestCase):
         self.assertNotIn("no-none", lint(follow_up)[1])
 
     def test_asking_leave_for_ones_own_plan_warns(self):
-        """39 of 42 questions of this kind got a go, so the lint says to do it, or to settle the kind once."""
+        """39 of 42 questions of this kind got a go, so the lint says to settle the kind once. It never says to go ahead."""
         def ask_it(text, label="Later", kind="choice", **more):
             def mutate(data):
                 data["questions"] = [{**data["questions"][0], "kind": kind, "question": text, "options": [
@@ -2454,6 +2454,10 @@ class ProjectAndListenTests(unittest.TestCase):
         self.assertNotIn("asks-leave", lint(ask_it(own, "Go, and from now on without asking"))[1])
         self.assertNotIn("asks-leave", lint(ask_it(own, reversible=False))[1])
         self.assertNotIn("asks-leave", lint(ask_it(own, kind="multi"))[1])
+        for text in ("Should I delete the old takes?", "May I make the repository public?", "Should I run the paid test?", "Should I run the test for $14?",
+                     "May I send her the invitation?", "Should I merge these folders?", "Should I clear out the old takes?"):
+            self.assertNotIn("asks-leave", lint(ask_it(text))[1], text)  # asked each time
+        self.assertNotIn("asks-leave", lint(ask_it("Should I tidy the folder?", "Keep them, delete nothing"))[1])
 
     def test_long_question_warns(self):
         def wordy(n):

@@ -44,11 +44,12 @@ the question-evaluation research (QAS-99 adapted, R-T11); models under-flag poin
 - "May I ...?" and "Should I install X and test it?" ask leave for your own plan. On one machine 39 of 42 such
   questions got a go, 23 of 23 for an install or download, and 6 of the 7 where the agent had guessed "wait". A
   confirmation that always gets a yes is not read any more when one matters (Cooper, *About Face 3*, ch. 25).
-  - Free, local, easy to undo and not against a rule of theirs: do it, then say what you did and how to undo it.
-  - Else ask once for the whole kind: an option "Go, and from now on without asking" (then write the rule where
-    they keep such rules), and one `multi` list for several of them, not a page each.
+  - Ask once for the whole kind: an option "Yes, and from now on without asking" (then write the rule where they
+    keep such rules), and one `multi` list for several of them, not a page each. Wait for the answer all the same.
+  - A rule of theirs already allows it: no question; do it, then say what you did and how to undo it.
   - Taste stays a question: two of the three that got no go were about how a song should sound.
-  - Money, publishing, other people's things, deleting: ask each time, with `"reversible": false` (lint `asks-leave`).
+  - Money, publishing, other people's things, deleting: ask each time, with `"reversible": false` and without such an option.
+    The lint `asks-leave` names the questions that lack one, and keeps quiet about these.
 - Group nothing: one decision per screen. A decision with sub-parts becomes a `show_if` chain: a short first
   choice, then follow-ups for the chosen branch only (ch. 4).
 

@@ -51,6 +51,10 @@ ASKS_LEAVE = re.compile(r"^(?:[^?]{1,80}, )?(?:(?:may|can|could|shall|should|(?:
                         r"|(?:do|would) you (?:want|like) me to|want me to)(?=\s)", re.I)
 HOLDS = re.compile(r"\b(?:no|not|don.?t|wait|later|skip|hold|leave|park|keep|drop|stay|none|nothing|myself)\b", re.I)
 SETTLES_KIND = re.compile(r"\b(?:from now on|always|every time|next time|without asking|(?:stop|never|don.?t) ask(?:ing)?|standing|rule)\b", re.I)
+# money, other people, deleting: such a plan is asked each time, so asks-leave keeps quiet about it
+ASK_EACH_TIME = re.compile(r"\$\s?\d|\b(?:paid|pay\w*|buy\w*|bought|purchas\w*|spend\w*|subscri\w*|publi\w*|releas\w*|push\w*|post(?:s|ing)?|send\w*|shar(?:e|ed|ing)"
+                           r"|invit\w*|e-?mail\w*|messag\w*|delet\w*|remov\w*|eras\w*|wip(?:e|ing)|purg\w*|trash\w*|clear(?:ing)? out|overwrit\w*|replac\w*|merg\w*|deploy\w*"
+                           r"|accounts?|log-?in|passwords?|sign (?:in|up)|history)\b", re.I)
 KINDS = ("choice", "multi", "compare", "rank", "text", "scale", "confirm", "pixels", "paint")
 MODES = ("decide", "study")
 STUDY_KINDS = ("choice", "text")  # a quiz asks multiple-choice or written questions
@@ -1204,10 +1208,11 @@ def lint_set(d, data, probe=True):
             labels = [str(o.get("label") or "") for o in q.get("options") or [] if isinstance(o, dict)]
             if (not study and kind in ("choice", "confirm") and q.get("reversible") is not False
                     and ASKS_LEAVE.search(re.split(r"[.!]\s+", text)[-1]) and any(HOLDS.search(x) for x in labels)
+                    and not ASK_EACH_TIME.search(" ".join([text, *labels]))
                     and not SETTLES_KIND.search(json.dumps([text, q.get("options")], ensure_ascii=False))):
-                W("asks-leave", "this asks leave for your own plan, and people say go to nearly all of these. Free, local, easy to undo "
-                                "and not against a rule of theirs: do it and say so. Else add an option that settles the whole "
-                                'kind ("Go, and from now on without asking"); hard to undo: set reversible to false. Taste stays a question', qid)
+                W("asks-leave", "this asks leave for your own plan. Wait for the answer, and add an option that settles the kind "
+                                '("Yes, and from now on without asking"), so the next one need not be asked. Leave the question as it is '
+                                "when it is a matter of taste, or when a wrong yes cannot be undone (writing-questions.md, Questions)", qid)
             if not study and q.get("kind") == "choice" and (any(BUNDLE.search(x) for x in labels)
                                                             or sum(" and " in x for x in labels) > 1):
                 W("bundled-options", 'options bundle other choices ("A and B", "those plus C"); '

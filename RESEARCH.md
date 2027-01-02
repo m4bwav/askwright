@@ -70,6 +70,16 @@ Best sources (primary first): code.claude.com docs and the claude-code issue mir
 
 Newest first. One entry per material finding; a quiet refresh gets one entry saying so. `Track` is subject, tooling, practice, or testing.
 
+### R-20270101-1 · 2027-01-01 · About Face 3: confirmations that always get a yes, held against our own answers
+- Track: practice. Cooper, Reimann and Cronin: a confirmation works only where people often say no; asked as a routine it is clicked away, also on the day it matters. Do the thing, make it reversible, show what was done (ch. 25). Ask less and remember what was answered (ch. 12).
+- Our own data: 627 different answered choices and confirms on one machine. 42 asked leave for the agent's own plan ("May I ...", "Should I install X and test it?"); 39 got a go, 23 of 23 where it was an install, download or clone. In 7 the agent had guessed that it should wait; 6 of those got a go. 12 of the installs came on two days, and a standing rule for downloads followed eight days later.
+- All other questions: the guess was picked in about half, so this person reads what he picks. The yes belongs to the kind of question, not to the person.
+- Held out: 324 choices and confirms from 84 sets kept elsewhere (art and game reviews) hold no question of this kind, and the lint stays silent on all of them. It names 40 of the 42; the other two already had an option that settled the kind.
+- Limits: one owner. How many of the 39 were harmless without asking was not counted; some were not (a force-push, an invitation to another person), so the lint warns and never blocks.
+- Sources: Alan Cooper, Robert Reimann and David Cronin, About Face 3, 2007, ch. 10, 12 and 25
+- Magnitude: 0.3 (one lint rule, one point in the reference)
+- Applied: C-20270101-2
+
 ### R-20261229-1 · 2026-12-29 · Forms that Work: checkbox lists without a "none", and questions the agent could have answered
 - Track: practice. Jarrett and Gaffney's category error (ch. 6): the choices on offer lack the answer the person has. People also read an unchecked list as "none of these" (ch. 5), while this page keeps it unanswered.
 - Our own data: 758 different answered questions on one machine. 34 were checkbox lists; 21 of them had no option for none, and in 6 of those 21 the answer came through Something else (four said none, all fine or not now; two wrote about the items instead). With such an option it was 1 of 13. Six came from four sets, three of them from one, so this shows that it happens, not how often.

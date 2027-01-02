@@ -2435,6 +2435,26 @@ class ProjectAndListenTests(unittest.TestCase):
             data["questions"][0].pop("show_if")
         self.assertNotIn("no-none", lint(follow_up)[1])
 
+    def test_asking_leave_for_ones_own_plan_warns(self):
+        """39 of 42 questions of this kind got a go, so the lint says to do it, or to settle the kind once."""
+        def ask_it(text, label="Later", kind="choice", **more):
+            def mutate(data):
+                data["questions"] = [{**data["questions"][0], "kind": kind, "question": text, "options": [
+                    {"id": "go", "label": "Run the test"}, {"id": "b", "label": label}], **more}]
+            return mutate
+        for text in ("Should I install the node and test it?", "It is two versions behind. May I pull the clone?",
+                     "Once the queue is idle, may the agent update it?", "Is it okay if I rename these folders?",
+                     "Do you want me to run them overnight?"):
+            self.assertIn("asks-leave", lint(ask_it(text))[1], text)
+        for text in ("Which take goes in the cut?", "May the piece use more than one guitar?", "Should the repository stay private?",
+                     "Should I-beams carry the roof?", "Should it say what I may do?"):
+            self.assertNotIn("asks-leave", lint(ask_it(text))[1], text)
+        own = "Should I install the node and test it?"
+        self.assertNotIn("asks-leave", lint(ask_it("Should I open the film on the map?", "Open on the bridge"))[1])  # a matter of taste
+        self.assertNotIn("asks-leave", lint(ask_it(own, "Go, and from now on without asking"))[1])
+        self.assertNotIn("asks-leave", lint(ask_it(own, reversible=False))[1])
+        self.assertNotIn("asks-leave", lint(ask_it(own, kind="multi"))[1])
+
     def test_long_question_warns(self):
         def wordy(n):
             def mutate(data):

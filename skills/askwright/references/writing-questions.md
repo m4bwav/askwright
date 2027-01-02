@@ -161,6 +161,21 @@ Use one when the choice costs real time or money or is hard to undo. Keep it to 
 
 ## Rounds
 
+Before you ask about a new version, work through the last note:
+- Split it into points: what to change, and what they praised. A repair leaves the praised part alone.
+- A note names where it hurts, not where it comes from. Before you repair a point, look whether one version has the
+  fault or all of them.
+  - One only: chance. Take another version; leave the prompt and the source alone.
+  - All, or it came back after a repair: something you put in holds it. Look at the words of the prompt or the settings
+    (also a "no ...": what is named gets made), the source picture or sample, your own earlier repair. Change that and
+    make the version again. Do not paint over it, and never repair a returning point the same way twice.
+- A fix they name is an order: do it as said. When the source is somewhere else, do that too and say so.
+- Say per point in the new question what you changed and how you checked it. "Your three notes are fixed", judged from a
+  few still frames, missed a pause that was still there.
+
+In one film scene with eleven rounds, 6 of 17 points came back. Most stopped when the source was found: the prompt itself
+had asked for the lamp that two repairs had painted over.
+
 Close what you acted on (`ask.py close`). A rerolled shot is a new question that `supersedes` the old one; never
 leave the old one open beside it. Raise `rev` when you edit an open question, so an earlier answer reads as
 stale.

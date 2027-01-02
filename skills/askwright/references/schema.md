@@ -39,7 +39,7 @@ A set is one folder holding `questions.json`. The server writes `answers.json`, 
 | `background` | yes (open, decide mode) | Context for someone arriving cold, shown in a collapsed "Background" section: what the item is, where it is used, what was decided before, what the options came from. Two to six sentences, markdown. Not needed in study mode. |
 | `look_for` | with media or `compare` | List of the concrete things that decide it. `6.0 s` in the text becomes a "Play from 6.0 s" button. |
 | `hint` | no | One extra line under the question. |
-| `reversible` | no | `false` marks a decision that is hard to undo ("· hard to undo" beside the title); give such questions a `one_pager`. |
+| `reversible` | no | `false` marks a decision that is hard to undo ("· hard to undo" beside the title); give such questions a `one_pager`. It also silences the lint `asks-leave`. |
 | `media` | no | List of media items (below), shown under "What to look for". |
 | `media_layout` | no | `auto` (default), `gallery`, `stack` or `listen`. Auto shows audio-only media as a listen bench and three or more image-only items as one case at a time; one or two images remain stacked. Listen (audio only) asks for the bench explicitly. Gallery explicitly enables case navigation, including for two tall images, and supports images only. Stack keeps every item visible together; four or more images produce a long-page warning. |
 | `options` | all kinds but `text` | At least two `{id, label, consequence?, media?}`. Ids `unsure` and `other` are reserved. |

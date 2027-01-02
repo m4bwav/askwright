@@ -75,7 +75,7 @@ Newest first. One entry per material finding; a quiet refresh gets one entry say
 - Our own data: 627 different answered choices and confirms on one machine. 42 asked leave for the agent's own plan ("May I ...", "Should I install X and test it?"); 39 got a go, 23 of 23 where it was an install, download or clone. In 7 the agent had guessed that it should wait; 6 of those got a go. 12 of the installs came on two days, and a standing rule for downloads followed eight days later.
 - All other questions: the guess was picked in about half, so this person reads what he picks. The yes belongs to the kind of question, not to the person.
 - Held out: 324 choices and confirms from 84 sets kept elsewhere (art and game reviews) hold no question of this kind, and the lint stays silent on all of them. It names 40 of the 42; the other two already had an option that settled the kind.
-- Limits: one owner. How many of the 39 were harmless without asking was not counted; some were not (a force-push, an invitation to another person), so the lint warns and never blocks.
+- Limits: one owner. How many of the 39 were harmless without asking was not counted; some were not (a force-push, an invitation to another person), so the lint warns and never blocks. Two of the three that got no go were about the sound of a song: it cannot tell a plan from a matter of taste when one option keeps things as they are.
 - Sources: Alan Cooper, Robert Reimann and David Cronin, About Face 3, 2007, ch. 10, 12 and 25
 - Magnitude: 0.3 (one lint rule, one point in the reference)
 - Applied: C-20270101-2

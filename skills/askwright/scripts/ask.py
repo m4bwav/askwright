@@ -1207,7 +1207,7 @@ def lint_set(d, data, probe=True):
                     and not SETTLES_KIND.search(json.dumps([text, q.get("options")], ensure_ascii=False))):
                 W("asks-leave", "this asks leave for your own plan, and people say go to nearly all of these. Free, local, easy to undo "
                                 "and not against a rule of theirs: do it and say so. Else add an option that settles the whole "
-                                'kind ("Go, and from now on without asking"); hard to undo: set reversible to false', qid)
+                                'kind ("Go, and from now on without asking"); hard to undo: set reversible to false. Taste stays a question', qid)
             if not study and q.get("kind") == "choice" and (any(BUNDLE.search(x) for x in labels)
                                                             or sum(" and " in x for x in labels) > 1):
                 W("bundled-options", 'options bundle other choices ("A and B", "those plus C"); '

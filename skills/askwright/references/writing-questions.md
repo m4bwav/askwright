@@ -47,6 +47,7 @@ the question-evaluation research (QAS-99 adapted, R-T11); models under-flag poin
   - Free, local, easy to undo and not against a rule of theirs: do it, then say what you did and how to undo it.
   - Else ask once for the whole kind: an option "Go, and from now on without asking" (then write the rule where
     they keep such rules), and one `multi` list for several of them, not a page each.
+  - Taste stays a question: two of the three that got no go were about how a song should sound.
   - Money, publishing, other people's things, deleting: ask each time, with `"reversible": false` (lint `asks-leave`).
 - Group nothing: one decision per screen. A decision with sub-parts becomes a `show_if` chain: a short first
   choice, then follow-ups for the chosen branch only (ch. 4).
